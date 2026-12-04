@@ -1,50 +1,28 @@
-# Menulis naskah & memecah jadi adegan
+# Menulis naskah berita & memecah jadi adegan
 
-## Pola cerita (sama seperti contoh "Apa itu Inflasi?")
+## Pola berita TV (5W+1H)
 
-1. **Sapaan / hook** (`dialog` atau `judul`) — dua tokoh, satu menyapa dan memancing topik. 3–6 dtk.
-2. **Pertanyaan** (`tanya`) — "Apa itu ___?" dengan kata kunci di pil biru. 2–3 dtk.
-3. **Definisi** (`definisi`) — satu kalimat jelas, 1–3 kata kunci ditandai **merah**. 4–6 dtk.
-4. **Contoh nyata** (`contoh` / `banding` / `angka`) — angka & benda sehari-hari (Rp, harga, warung). 5–8 dtk.
-5. **Penyebab / jenis** (`ikon_grid`) — 3 ikon. 5–7 dtk.
-6. **Dampak / fakta** (`daftar`) — 3 baris. 5–7 dtk.
-7. **Solusi / tips** (`checklist`) — 3 poin centang. 5–7 dtk.
-8. **Kesimpulan** (`sorak`) — satu kalimat semangat di balon kuning. 3–5 dtk.
-9. **CTA** (`penutup`) — ajakan singkat. 2–4 dtk.
+1. **Hook / Headline Utama** (`headline`) — inti berita paling penting dalam 1–2 kalimat. 3–6 dtk.
+2. **Konteks / Apa yang Terjadi** (`berita`) — ringkasan peristiwa utama (atau foto/klip bila ada). 5–8 dtk.
+3. **Angka / Data Kunci** (`angka` atau `banding`) — nominal, persentase, jumlah korban/dampak. 4–6 dtk.
+4. **Kronologi / Fakta Rinci** (`daftar` atau `ikon_grid`) — 3 poin ringkas. 6–8 dtk.
+5. **Tanggapan / Kutipan** (`kutipan`) — pernyataan resmi atau kesimpulan analisis. 4–7 dtk.
+6. **Penutup & CTA** (`penutup`) — ajakan singkat mengikuti update `BLACKER JEMBER`. 3–5 dtk.
 
-Tidak wajib persis 9 — topik pendek boleh 5–6 adegan, topik panjang boleh mengulang tipe
-(misal 2× `daftar`). Hindari tipe yang sama berturut-turut; selang-seling tokoh pria & wanita
-supaya terasa seperti percakapan.
+Hindari tipe adegan yang sama persis berturut-turut bila tidak memakai foto/video berbeda.
 
-## Aturan naskah
+## Aturan naskah & teks layar berita
 
-- Bahasa Indonesia santai-sopan ("kita", "teman-teman"), kalimat pendek, ±2,5 kata/detik.
-- 45–90 dtk untuk satu konsep. Maksimal ±5 menit.
-- Angka ditulis seperti diucapkan di VO ("sepuluh ribu"), tapi di layar pakai format "Rp10.000".
-- Teks di layar = ringkasan narasi, bukan salinan seluruh kalimat. Maks ±12 kata per balon,
-  ±6 kata per baris daftar.
-- Fakta & angka harus benar. Kalau hanya ilustrasi, tulis "contoh" / "misalnya".
+- Bahasa Indonesia jurnalistik lugas, jelas, dan mudah didengar (±2,5 kata/detik).
+- Durasi ideal 45 detik – 5 menit.
+- **Headline bawah (`headline`)**: maksimal 6–10 kata, padat, huruf kapital, langsung ke inti.
+- **Teks kartu (`teks`)**: ringkasan inti kalimat narasi (maks ±14 kata per kartu, ±7 kata per baris `daftar`). Jangan menyalin satu paragraf penuh ke layar.
+- Fakta, angka, dan nama sumber harus sesuai dengan naskah/materi user.
 
-## Format naskah yang ditampilkan ke user (mode topik)
+## Memecah VO + naskah dari ElevenLabs / Google AI Studio
 
-```
-JUDUL: Apa itu Inflasi?   ·   ±45 detik   ·   16:9
-
-[1] PRIA (senang, di kamar):  Halo teman-teman! Hari ini kita mau ngobrolin ...
-[2] PRIA (tanya):             Sebenarnya, apa sih inflasi itu?
-[3] WANITA (definisi):        Inflasi adalah kenaikan harga barang dan jasa ...
-...
-```
-Nomor = adegan. Tag tokoh menentukan `tokoh`/`bicara`. Kalau VO dibuat satu narator saja,
-tetap boleh: tokohnya tetap "berbicara" bergantian sesuai tag.
-
-## Memecah VO + naskah yang sudah ada (mode zero-prompt)
-
-- Bagi naskah per kalimat/ide → satu adegan per ide (2–8 dtk).
-- `narasi` tiap adegan = potongan teks naskah persis (urutan sama). Jangan ada teks naskah yang
-  hilang atau dobel — timing dihitung dari proporsi panjang teks lalu di-snap ke jeda di VO.
-- Kalau naskah berlabel pembicara (mis. "A:", "B:", "Rid:", "Nisa:"), petakan pembicara
-  pertama → `pria`, kedua → `wanita` (kecuali jelas sebaliknya dari nama/konteks).
-- Tag ElevenLabs `[excited]`, `[short pause]` dsb. bukan teks — sudah dibuang otomatis.
-- Item daftar/checklist muncul saat kata pertamanya diucapkan, jadi tulis teks item memakai
-  kata yang benar-benar ada di narasi.
+- User biasanya mengunggah file suara VO + menempelkan teks naskah yang dipakai untuk generate VO tersebut.
+- Tag ElevenLabs (`[short pause]`, `[excited]`, dll.) dibuang otomatis oleh `proyek_baru.py`.
+- Bagi naskah per kalimat/gagasan → satu adegan per gagasan (3–8 dtk).
+- `narasi` tiap adegan = potongan teks naskah persis dan berurutan (gabungan seluruh `narasi` = seluruh naskah, tanpa hilang atau dobel).
+- Untuk `daftar`/`ikon_grid`, tulis kata pada item memakai kata yang benar-benar ada di `narasi` adegan tersebut agar kemunculannya tepat saat diucapkan.
