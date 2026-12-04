@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-scenes.py - template adegan Full Gaya Berita TV + Presenter Hijab + Logo Kilau (BLACKER).
+scenes.py - template adegan Berita TV + Presenter Hijab + Foto Utuh/Mulus + Video Vertikal Bingkai.
 """
-import math, os, re, subprocess
+import json, math, os, re, subprocess
 from PIL import Image, ImageDraw
 import rid2d as R
 
@@ -22,12 +22,44 @@ class Anchor:
         self.expr, self.pose, self.flip, self.t0, self.pip = expr, pose, flip, t0, pip
 
 
+def _probe_wh(path):
+    r = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height", "-of", "json", path],
+        capture_output=True, text=True
+    ).stdout
+    try:
+        s = json.loads(r)["streams"][0]
+        return int(s["width"]), int(s["height"])
+    except Exception:
+        return 1920, 1080
+
+
 class VideoReader:
-    def __init__(self, path, W, H, fps):
+    """Decoder klip video; otomatis bingkai blur 16:9 jika videonya vertikal/persegi."""
+
+    def __init__(self, path, W, H, fps, gaya="auto", cy_ratio=0.44):
         self.path, self.W, self.H, self.fps = path, int(W), int(H), int(fps)
         self.proc = None
         self.next_idx = 0
         self.frame_bytes = self.W * self.H * 3
+        vw, vh = _probe_wh(path)
+        self.use_frame = (gaya == "bingkai") or (self.W > self.H and vw / max(1, vh) < 1.25)
+        self.cy_ratio = cy_ratio
+
+    def _vf(self):
+        if self.use_frame:
+            fh = int(self.H * 0.72)
+            fw = int(self.W * 0.78)
+            cy = int(self.H * self.cy_ratio)
+            return (
+                f"split[bg][fg];"
+                f"[bg]scale={self.W}:{self.H}:force_original_aspect_ratio=increase,crop={self.W}:{self.H},"
+                f"boxblur=18:2,eq=brightness=-0.22[b];"
+                f"[fg]scale={fw}:{fh}:force_original_aspect_ratio=decrease[f];"
+                f"[b][f]overlay=(W-w)/2:max(10\\,{cy}-h/2),setsar=1"
+            )
+        return f"scale={self.W}:{self.H}:force_original_aspect_ratio=increase,crop={self.W}:{self.H},setsar=1"
 
     def _start(self, start_frame=0):
         self.close()
@@ -35,7 +67,7 @@ class VideoReader:
         cmd = [
             "ffmpeg", "-v", "error", "-stream_loop", "-1",
             "-ss", f"{ss:.3f}", "-i", self.path,
-            "-vf", f"scale={self.W}:{self.H}:force_original_aspect_ratio=increase,crop={self.W}:{self.H},setsar=1",
+            "-vf", self._vf(),
             "-r", str(self.fps), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"
         ]
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=self.frame_bytes * 2)
@@ -58,8 +90,7 @@ class VideoReader:
     def single(self, t):
         cmd = [
             "ffmpeg", "-v", "error", "-ss", f"{max(0.0, t):.3f}", "-i", self.path,
-            "-frames:v", "1",
-            "-vf", f"scale={self.W}:{self.H}:force_original_aspect_ratio=increase,crop={self.W}:{self.H},setsar=1",
+            "-frames:v", "1", "-vf", self._vf(),
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"
         ]
         raw = subprocess.run(cmd, capture_output=True).stdout
@@ -105,6 +136,7 @@ class Scene:
         self.anchor = None
         self.bg = None
         self.photo = None
+        self.photo_bg = None
         self.video = None
         self._last_cue = 0.0
 
@@ -120,7 +152,6 @@ class Scene:
         self._ticker_strip = R.ticker_strip(self.ticker_txt, self._ticker_h, int(27 * self.u)) if self.ticker_txt else None
         self._prep_media()
 
-        # Jika ada foto/video namun headline belum diset, ambil dari teks/judul
         tipe = spec.get("tipe", "berita").replace("-", "_")
         alias = {"dialog": "berita", "tanya": "headline", "definisi": "berita", "contoh": "daftar",
                  "checklist": "daftar", "sorak": "headline", "judul": "headline"}
@@ -128,14 +159,17 @@ class Scene:
         if (self.photo or self.video) and not self.headline_txt and (spec.get("teks") or spec.get("judul")):
             self.headline_txt = spec.get("teks") or spec.get("judul")
 
-        # Bangun lower-third LEBIH DULU agar safe_box tahu tinggi pastinya (anti tabrakan)
         sub_hl = self.headline_sub if self.headline_sub is not None else self.badge_txt
         self._hud_hl = (
             R.lower_third(self.headline_txt, sub_hl, self.W, self.u)
             if self.headline_txt else None
         )
 
-        getattr(self, "b_" + tipe, self.b_berita)()
+        # Jika ada foto atau video, JANGAN timpa dengan kartu teks di tengah layar
+        if self.photo or self.video:
+            self._build_media_scene()
+        else:
+            getattr(self, "b_" + tipe, self.b_berita)()
         self.els.sort(key=lambda e: e.z)
 
     def _resolve(self, p):
@@ -146,10 +180,13 @@ class Scene:
     def _prep_media(self):
         vp = self._resolve(self.s.get("video"))
         if vp and os.path.exists(vp):
-            self.video = VideoReader(vp, self.W, self.H, self.fps)
+            hl_est = 150 * self.u if (self.headline_txt or self.s.get("teks") or self.s.get("judul")) else 0
+            cy_r = ((85 * self.u + (self.H - self._ticker_h - hl_est)) / 2) / self.H
+            self.video = VideoReader(vp, self.W, self.H, self.fps, gaya=self.s.get("gaya_video", "auto"), cy_ratio=cy_r)
         fp = self._resolve(self.s.get("foto"))
         if fp and os.path.exists(fp):
             self.photo = R.muat_foto(fp)
+            self.photo_bg = R.buat_blur_bg(self.photo, self.W, self.H, self.u)
 
     def _bg(self, default=None):
         self.bg = R.latar(self.s.get("latar", default or self.default_latar), self.W, self.H)
@@ -188,6 +225,11 @@ class Scene:
         self.anchor = Anchor(h, cx, bottom, expr=expr, pose=pose, flip=kanan, pip=False)
         return True, side
 
+    def _build_media_scene(self):
+        # Saat jeda_vo (klip bicara langsung), presenter tidak perlu muncul agar fokus ke video asli
+        default_pip = not bool(self.s.get("jeda_vo"))
+        self._pasang_anchor(default_on=default_pip, default_expr="serius", pip=True)
+
     def cue(self, i, n, key=None, lo=0.35, hi=0.72):
         nar = re.sub(r"\*\*", "", (self.s.get("narasi") or "")).lower()
         span = max(0.6, self.dur - 0.35)
@@ -205,14 +247,9 @@ class Scene:
         self._last_cue = t0
         return t0
 
-    # ------------------------------------------------------------ tipe adegan berita
     def b_headline(self):
         self._bg()
         u = self.u
-        if self.photo or self.video:
-            self._pasang_anchor(default_on=True, default_expr="serius", pip=True)
-            return
-
         has_a, side = self._pasang_anchor(default_on=True, default_expr="serius", default_pose="siaran")
         x0, y0, x1, y1 = self.safe_box(has_a, side)
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -253,10 +290,6 @@ class Scene:
 
     def b_berita(self):
         self._bg()
-        if self.photo or self.video:
-            self._pasang_anchor(default_on=True, default_expr="serius", pip=True)
-            return
-
         u = self.u
         has_a, side = self._pasang_anchor(default_on=True, default_expr="serius", default_pose="tunjuk_samping")
         x0, y0, x1, y1 = self.safe_box(has_a, side)
@@ -457,7 +490,6 @@ class Scene:
         x0, y0, x1, y1 = self.safe_box(has_a, side)
         cx = (x0 + x1) / 2
 
-        # Susun vertikal secara dinamis supaya DIJAMIN tidak pernah bertabrakan
         ch_pil = R.pil_judul(self.channel_txt.upper(), int(54 * u), fill=R.NEWS_RED, max_w=int(x1 - x0))
         txt = self.s.get("teks") or "Ikuti terus perkembangan berita terbaru.\nSubscribe dan nyalakan lonceng notifikasi!"
         t = R.teks(txt, int(38 * u), int((x1 - x0) * 0.90), color=R.WHITE, accent=R.NEWS_YELLOW,
@@ -467,7 +499,6 @@ class Scene:
         gap1, gap2 = int(26 * u), int(28 * u)
         tot_h = ch_pil.height + gap1 + t.height + gap2 + ic_sz
         if tot_h > (y1 - y0):
-            # Jika teks panjang, perkecil jarak/ikon sedikit agar tetap muat bersih
             ic_sz = int(86 * u)
             gap1, gap2 = int(14 * u), int(16 * u)
             t = R.teks(txt, int(31 * u), int((x1 - x0) * 0.90), color=R.WHITE, accent=R.NEWS_YELLOW,
@@ -485,7 +516,6 @@ class Scene:
             self.els.append(El(R.ikon_atau_file(nm, ic_sz, self.projdir), ix, y + ic_sz / 2,
                                0.55 + i * 0.15, "pop", 0.35, loop="goyang", z=2))
 
-    # ------------------------------------------------------------ render & lipsync
     def events(self):
         ev = [(self.start, "whoosh")]
         for e in self.els:
@@ -494,6 +524,8 @@ class Scene:
         return ev
 
     def _mouth(self, gf, t):
+        if self.s.get("jeda_vo"):
+            return None
         lv = 0
         if self.levels is not None and len(self.levels) > 0:
             i = min(len(self.levels) - 1, max(0, (gf // 2) * 2))
@@ -510,12 +542,19 @@ class Scene:
             img = self.video.single(t) if self.still_mode else self.video.get(int(round(t * self.fps)))
         elif self.photo is not None:
             prog = R.clamp(t / max(0.1, self.dur))
-            zoom = 1.0 + 0.08 * prog
-            sw, sh = self.photo.size
             gaya = self.s.get("gaya_foto", "auto")
-            use_frame = (gaya == "bingkai") or (self.land and sw / max(1, sh) < 1.32)
+            sw, sh = self.photo.size
+            utuh = (gaya == "utuh")
+            zoom = 1.0 if utuh else (1.0 + 0.06 * prog)
+            use_frame = utuh or (gaya == "bingkai") or (self.land and sw / max(1, sh) < 1.32)
             if use_frame:
-                img = R.foto_bingkai(self.photo, self.W, self.H, zoom=zoom, u=u, sorot=self.s.get("sorot"), prog=prog)
+                y0_s = 76 * u
+                y1_s = self.H - self._ticker_h - (self._hud_hl.height + 12 * u if self._hud_hl else 18 * u)
+                img = R.foto_bingkai(
+                    self.photo, self.W, self.H, bg_blur=self.photo_bg,
+                    safe_y=(y0_s, max(y0_s + 140, y1_s)),
+                    zoom=zoom, u=u, sorot=self.s.get("sorot"), prog=prog, utuh=utuh
+                )
             else:
                 img = R.foto_crop_zoom(self.photo, self.W, self.H, zoom=zoom, pan=self.s.get("pan", (0.0, 0.0)))
                 sorot = self.s.get("sorot")
@@ -529,7 +568,6 @@ class Scene:
                     img = img.convert("RGB")
         else:
             img = self.bg.copy()
-            # Efek cahaya studio bergerak halus agar tidak statis
             glow = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
             gx = int((0.15 + 0.7 * (0.5 + 0.5 * math.sin(gf / self.fps * 0.45))) * self.W)
             gy = int(0.15 * self.H)
@@ -554,14 +592,12 @@ class Scene:
             if e.z > 1:
                 self._draw_el(img, e, t)
 
-        # Pojok kanan atas: Logo transparan BLACKER + kilau cahaya putih melintas berkala
         if self.channel_txt:
             cyc = (gf / self.fps) % 3.4
             step = min(14, int((cyc / 0.7) * 14)) if cyc < 0.7 else -1
             logo = R.logo_channel(self.channel_txt, int(34 * u), shimmer_step=step)
             _paste(img, logo, self.W - logo.width - 36 * u, 20 * u)
 
-        # Bawah: lower-third (TERKINI menyatu di atas headline kuning)
         if self._hud_hl is not None:
             a = R.clamp((t - 0.12) / 0.25)
             _paste(img, self._hud_hl, 0, self.H - self._ticker_h - self._hud_hl.height, a)
