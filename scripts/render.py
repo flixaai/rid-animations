@@ -1,8 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-render.py - render video bisu (chunk per 10 dtk + resume otomatis + lipsync) atau stills QC.
+render.py - render video bisu (chunk 10 dtk + resume + lipsync + jeda_vo + checkpoint.zip).
+
+Pakai:
+  python3 render.py <folder_proyek>
+  python3 render.py <folder_proyek> --stills auto
+  python3 render.py <folder_proyek> --max-chunks 6 --pack-checkpoint auto
+  python3 render.py <folder_proyek> --pack-checkpoint auto
 """
-import os, sys, json, math, time, glob, hashlib, subprocess, argparse
+import os, sys, json, math, time, glob, hashlib, zipfile, shutil, subprocess, argparse
 from multiprocessing import Pool
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,14 +27,15 @@ def muat(projdir):
     vo = os.path.join(projdir, vo) if vo and not os.path.isabs(vo) else vo
     if vo and not os.path.exists(vo):
         sys.exit(f"[GAGAL] file VO tidak ditemukan: {vo}")
-    ts, total = timing.jadwal(proj["adegan"], vo)
-    return proj, W, H, fps, vo, ts, total
+    plan = timing.rencana_audio(proj["adegan"], vo, projdir=projdir)
+    return proj, W, H, fps, vo, plan
 
 
 class Film:
     def __init__(self, projdir, still_mode=False):
-        self.proj, self.W, self.H, self.fps, self.vo, self.ts, self.total = muat(projdir)
-        self.lv = timing.levels(self.vo, self.fps, self.total) if (self.vo and not still_mode) else None
+        self.proj, self.W, self.H, self.fps, self.vo, self.plan = muat(projdir)
+        self.ts, self.total = self.plan["ts"], self.plan["total"]
+        self.lv = timing.levels(self.vo, self.fps, self.total, plan=self.plan) if (self.vo and not still_mode) else None
         judul = self.proj.get("judul", "berita")
         gcfg = {
             "channel": self.proj.get("channel", "BLACKER"),
@@ -115,11 +122,37 @@ def _chunk(args):
     return path, expected, False
 
 
+def _pack_checkpoint(projdir, dst):
+    out = os.path.join(projdir, "out")
+    if dst == "auto":
+        dst = os.path.join(out, "checkpoint.zip")
+    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+    with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rel in ("proyek.json", os.path.join("out", "work", ".sig")):
+            fp = os.path.join(projdir, rel)
+            if os.path.exists(fp):
+                zf.write(fp, rel)
+        inp = os.path.join(projdir, "input")
+        if os.path.isdir(inp):
+            for root, _, files in os.walk(inp):
+                for fn in files:
+                    fp = os.path.join(root, fn)
+                    zf.write(fp, os.path.relpath(fp, projdir))
+        for cp in sorted(glob.glob(os.path.join(projdir, "out", "work", "c*.mp4"))):
+            zf.write(cp, os.path.relpath(cp, projdir))
+    print("CHECKPOINT", dst)
+    if os.path.isdir("/mnt/user-data/outputs"):
+        shutil.copy(dst, "/mnt/user-data/outputs/")
+        print("DELIVER", os.path.join("/mnt/user-data/outputs", os.path.basename(dst)))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("proyek")
     ap.add_argument("--stills")
     ap.add_argument("--jobs", type=int, default=max(1, min(8, os.cpu_count() or 1)))
+    ap.add_argument("--max-chunks", type=int, default=0)
+    ap.add_argument("--pack-checkpoint", default=None)
     a = ap.parse_args()
     projdir = os.path.abspath(a.proyek)
     out = os.path.join(projdir, "out")
@@ -151,7 +184,8 @@ def main():
         sheet.save(os.path.join(qc, "sheet.jpg"), quality=88)
         print("STILLS", os.path.join(qc, "sheet.jpg"))
         for idx, s in enumerate(F.scenes):
-            print(f"  adegan {idx+1:2d} {s.s.get('tipe', 'berita'):10s} {s.start:6.2f}-{s.end:6.2f}")
+            ket = " (JEDA VO)" if s.s.get("jeda_vo") else ""
+            print(f"  adegan {idx+1:2d} {s.s.get('tipe', 'berita'):10s} {s.start:6.2f}-{s.end:6.2f}{ket}")
         return
 
     t0 = time.time()
@@ -166,6 +200,7 @@ def main():
                 "fps": F.fps,
                 "ukuran": [F.W, F.H],
                 "vo": F.vo,
+                "plan": F.plan,
                 "adegan": [{"tipe": s.s.get("tipe"), "mulai": round(s.start, 3), "selesai": round(s.end, 3)} for s in F.scenes]
             },
             f, indent=1, ensure_ascii=False
@@ -187,26 +222,45 @@ def main():
 
     n_workers = max(1, a.jobs)
     chunk_frames = max(150, F.fps * 10)
-    jobs = [
+    all_jobs = [
         (i, min(F.N, i + chunk_frames), os.path.join(wd, f"c{idx:03d}.mp4"))
         for idx, i in enumerate(range(0, F.N, chunk_frames))
     ]
-    print(f"render {F.N} frame ({F.total:.1f} dtk) {F.W}x{F.H}@{F.fps} dalam {len(jobs)} bagian ({n_workers} proses) ...", flush=True)
+    todo = [j for j in all_jobs if not _chunk_ok(j[2], j[1] - j[0])]
+    if a.max_chunks > 0:
+        todo = todo[:a.max_chunks]
+
+    print(
+        f"render {F.N} frame ({F.total:.1f} dtk) {F.W}x{F.H}@{F.fps} | "
+        f"total {len(all_jobs)} bagian, tersisa {len(todo)} diproses ({n_workers} proses) ...",
+        flush=True
+    )
     del F
 
-    with Pool(min(n_workers, len(jobs)), initializer=_init, initargs=(projdir,)) as pool:
-        for path, k, skipped in pool.imap_unordered(_chunk, jobs):
-            ket = "lanjut (sudah ada)" if skipped else "selesai"
-            print(f"  {ket} {os.path.basename(path)} {k} frame", flush=True)
+    if todo:
+        with Pool(min(n_workers, len(todo)), initializer=_init, initargs=(projdir,)) as pool:
+            for path, k, skipped in pool.imap_unordered(_chunk, todo):
+                ket = "lanjut (sudah ada)" if skipped else "selesai"
+                print(f"  {ket} {os.path.basename(path)} {k} frame", flush=True)
+
+    remaining = [j for j in all_jobs if not _chunk_ok(j[2], j[1] - j[0])]
+    if remaining:
+        done_cnt = len(all_jobs) - len(remaining)
+        print(f"BELUM_SELESAI {done_cnt}/{len(all_jobs)} bagian selesai.")
+        if a.pack_checkpoint:
+            _pack_checkpoint(projdir, a.pack_checkpoint)
+        return
 
     lst = os.path.join(wd, "list.txt")
     with open(lst, "w", encoding="utf-8") as f:
-        for j in jobs:
+        for j in all_jobs:
             safe_p = j[2].replace("'", "'\\''")
             f.write(f"file '{safe_p}'\n")
     dst = os.path.join(out, "video_bisu.mp4")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", dst], check=True)
     print(f"VIDEO_BISU {dst}  ({time.time()-t0:.0f} dtk)")
+    if a.pack_checkpoint:
+        _pack_checkpoint(projdir, a.pack_checkpoint)
 
 
 if __name__ == "__main__":
