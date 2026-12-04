@@ -1,11 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-render.py - render video bisu (paralel + resume otomatis) atau stills QC.
-
-Pakai:
-  python3 render.py <folder_proyek>                 # render penuh -> out/video_bisu.mp4 + out/events.json
-  python3 render.py <folder_proyek> --stills auto   # lembar QC (tengah tiap adegan) -> out/qc/sheet.jpg
-  python3 render.py <folder_proyek> --jobs 4
+render.py - render video bisu (chunk kecil + resume otomatis) atau stills QC.
 """
 import os, sys, json, math, time, glob, hashlib, subprocess, argparse
 from multiprocessing import Pool
@@ -116,7 +111,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("proyek")
     ap.add_argument("--stills")
-    ap.add_argument("--jobs", type=int, default=max(1, min(8, os.cpu_count() or 2)))
+    ap.add_argument("--jobs", type=int, default=max(1, min(8, os.cpu_count() or 1)))
     a = ap.parse_args()
     projdir = os.path.abspath(a.proyek)
     out = os.path.join(projdir, "out")
@@ -182,13 +177,16 @@ def main():
         with open(sig_file, "w", encoding="utf-8") as f:
             f.write(sig)
 
-    n = max(1, a.jobs)
-    step = math.ceil(F.N / n)
-    jobs = [(i * step, min(F.N, (i + 1) * step), os.path.join(wd, f"c{i:02d}.mp4")) for i in range(n) if i * step < F.N]
-    print(f"render {F.N} frame ({F.total:.1f} dtk) {F.W}x{F.H}@{F.fps} pakai {len(jobs)} proses ...", flush=True)
+    n_workers = max(1, a.jobs)
+    chunk_frames = max(150, F.fps * 10)  # potongan per ~10 detik agar resume aman di 1-core CPU
+    jobs = [
+        (i, min(F.N, i + chunk_frames), os.path.join(wd, f"c{idx:03d}.mp4"))
+        for idx, i in enumerate(range(0, F.N, chunk_frames))
+    ]
+    print(f"render {F.N} frame ({F.total:.1f} dtk) {F.W}x{F.H}@{F.fps} dalam {len(jobs)} bagian ({n_workers} proses) ...", flush=True)
     del F
 
-    with Pool(len(jobs), initializer=_init, initargs=(projdir,)) as pool:
+    with Pool(min(n_workers, len(jobs)), initializer=_init, initargs=(projdir,)) as pool:
         for path, k, skipped in pool.imap_unordered(_chunk, jobs):
             ket = "lanjut (sudah ada)" if skipped else "selesai"
             print(f"  {ket} {os.path.basename(path)} {k} frame", flush=True)
