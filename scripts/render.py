@@ -7,6 +7,7 @@ from multiprocessing import Pool
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
+import rid2d as R
 import timing
 from scenes import Scene, TR
 
@@ -28,11 +29,13 @@ class Film:
     def __init__(self, projdir, still_mode=False):
         self.proj, self.W, self.H, self.fps, self.vo, self.ts, self.total = muat(projdir)
         self.lv = timing.levels(self.vo, self.fps, self.total) if (self.vo and not still_mode) else None
+        judul = self.proj.get("judul", "berita")
         gcfg = {
-            "channel": self.proj.get("channel", "BLACKER JEMBER"),
+            "channel": self.proj.get("channel", "BLACKER"),
             "ticker": self.proj.get("ticker"),
             "badge": self.proj.get("badge", "TERKINI"),
-            "sumber": self.proj.get("sumber"),
+            "hijab_resolved": R.pilih_palet_hijab(judul, self.proj.get("hijab", "auto")),
+            "latar_resolved": R.pilih_latar_tema(judul, self.proj.get("latar", "auto")),
         }
         self.scenes = [
             Scene(
