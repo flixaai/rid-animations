@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-rid2d.py - engine grafis berita TV, presenter wanita berhijab, & 36 ikon vektor.
+rid2d.py - engine grafis berita TV, presenter wanita berhijab proporsional, logo kilau, & ikon.
 """
-import math, os, glob, functools, subprocess
+import math, os, glob, functools, subprocess, hashlib
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops, ImageOps
 
 SS = 3
 
-# ---------------------------------------------------------------- palet
-OUT = (28, 32, 46)
+# ---------------------------------------------------------------- palet umum
+OUT = (26, 30, 44)
 WHITE = (255, 255, 255)
 NAVY = (22, 36, 76)
 BLUE = (36, 100, 212)
@@ -21,23 +21,27 @@ GREEN = (44, 168, 92)
 GREEN_L = (120, 200, 110)
 PINK = (244, 150, 178)
 
-# Karakter presenter berita wanita berhijab
 SKIN = (250, 214, 180)
 SKIN_SH = (234, 184, 146)
 SKIN_LINE = (196, 132, 100)
-HIJAB = (212, 76, 106)       # rose-maroon elegan, kontras di studio gelap
-HIJAB_SH = (168, 46, 76)
-HIJAB_HI = (234, 120, 146)
-BLAZER = (34, 48, 86)
-BLAZER_SH = (22, 32, 62)
-BLAZER_HI = (56, 76, 128)
 INNER_SHIRT = (248, 250, 255)
 MOUTH = (176, 40, 56)
 TONGUE = (244, 116, 120)
 BLUSH = (246, 146, 156)
 EYE = (22, 22, 30)
 
-NEWS_BG_DARK = (12, 20, 44)
+# Variasi palet hijab + blazer presenter (anti konten berulang, termasuk variasi hijau)
+HIJAB_PALET = {
+    "hijau_emerald": ((26, 138, 98), (16, 98, 68), (58, 174, 130), (30, 44, 80), (20, 30, 58), (52, 72, 124)),
+    "hijau_sage":    ((86, 148, 118), (58, 112, 86), (124, 182, 152), (34, 46, 74), (22, 32, 54), (56, 74, 116)),
+    "hijau_olive":   ((78, 126, 76), (52, 92, 52), (114, 162, 110), (36, 44, 68), (24, 30, 48), (58, 70, 104)),
+    "maroon":        ((172, 46, 72), (126, 28, 50), (206, 78, 104), (26, 38, 68), (18, 26, 50), (46, 64, 110)),
+    "milo":          ((184, 136, 106), (144, 100, 74), (212, 168, 138), (28, 42, 76), (18, 28, 54), (50, 70, 118)),
+    "biru_slate":    ((58, 116, 188), (38, 84, 146), (94, 148, 214), (28, 34, 52), (18, 24, 38), (48, 58, 86)),
+    "dusty_rose":    ((196, 94, 122), (154, 64, 90), (224, 130, 156), (30, 44, 78), (20, 30, 56), (52, 72, 120)),
+    "ungu_plum":     ((124, 74, 158), (90, 48, 120), (158, 108, 192), (28, 38, 68), (18, 26, 48), (48, 64, 108)),
+}
+
 NEWS_CARD = (20, 32, 66)
 NEWS_CARD_ALT = (26, 38, 76)
 NEWS_RED = (214, 28, 36)
@@ -46,17 +50,35 @@ NEWS_TEXT = (244, 246, 252)
 NEWS_MUTED = (182, 194, 220)
 
 LATAR = {
-    "berita": ((16, 28, 64), (8, 14, 34)),
-    "studio": ((18, 34, 78), (10, 18, 42)),
-    "merah": ((86, 14, 22), (24, 8, 14)),
-    "biru_gelap": ((14, 42, 92), (8, 18, 46)),
-    "abu_gelap": ((30, 34, 46), (14, 16, 24)),
-    "biru": ((222, 236, 252), (200, 222, 248)),
-    "abu": ((240, 242, 246), (222, 226, 234)),
+    "berita":        ((16, 28, 64), (8, 14, 34)),
+    "studio":        ((18, 34, 78), (10, 18, 42)),
+    "hukum":         ((62, 16, 28), (18, 10, 24)),
+    "ekonomi":       ((14, 46, 62), (8, 20, 36)),
+    "internasional": ((14, 42, 92), (8, 18, 46)),
+    "viral":         ((38, 22, 68), (14, 12, 34)),
+    "merah":         ((86, 14, 22), (24, 8, 14)),
+    "abu_gelap":     ((30, 34, 46), (14, 16, 24)),
+    "abu":           ((240, 242, 246), (222, 226, 234)),
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT_DIRS = [os.path.join(HERE, "..", "assets", "fonts")]
+
+
+def pilih_palet_hijab(judul, req="auto"):
+    if req and req != "auto" and req in HIJAB_PALET:
+        return req
+    keys = list(HIJAB_PALET.keys())
+    h = int(hashlib.sha256((judul or "berita").encode("utf-8")).hexdigest(), 16)
+    return keys[h % len(keys)]
+
+
+def pilih_latar_tema(judul, req="auto"):
+    if req and req != "auto" and req in LATAR:
+        return req
+    tema = ["berita", "studio", "ekonomi", "internasional", "hukum", "viral", "abu_gelap"]
+    h = int(hashlib.sha256((judul or "berita").encode("utf-8")).hexdigest(), 16)
+    return tema[h % len(tema)]
 
 
 def _fc(q):
@@ -113,7 +135,7 @@ def lerp(a, b, t):
 
 
 class Pen:
-    def __init__(self, img, k, ow=6):
+    def __init__(self, img, k, ow=5):
         self.img = img
         self.d = ImageDraw.Draw(img)
         self.k = k
@@ -197,54 +219,54 @@ def _finish(img, out_w, out_h):
     return img.resize((max(1, int(out_w)), max(1, int(out_h))), Image.LANCZOS)
 
 
-# ================================================================ PRESENTER WANITA BERHIJAB
-CW, CH, CX = 720, 680, 360
+# ================================================================ PRESENTER WANITA BERHIJAB PROPORSIONAL
+CW, CH, CX = 760, 760, 380
 
 EKSPRESI = {
-    "serius": ("buka", "normal", ("datar", 0)),
-    "tegas": ("buka", "marah", ("datar", 0)),
+    "serius": ("buka", "normal", ("senyum_tipis", 0)),
+    "tegas":  ("buka", "tegas",  ("datar", 0)),
     "senang": ("buka", "normal", ("buka", 2)),
     "senyum": ("buka", "normal", ("senyum", 0)),
-    "kaget": ("besar", "naik", ("o", 0)),
-    "mikir": ("buka", "miring", ("datar", 0)),
-    "sedih": ("buka", "sedih", ("cemberut", 0)),
+    "kaget":  ("besar", "naik",  ("o", 0)),
+    "mikir":  ("buka", "miring", ("datar", 0)),
+    "sedih":  ("buka", "sedih",  ("cemberut", 0)),
 }
 POSE = ["siaran", "tunjuk_samping", "tunjuk_atas", "mikir", "lambai", "diam"]
 
 
 def _face(p, ey, ex, eyes, brows, mouth, blink):
     C = CX
-    p.soft(C - ex - 44, ey + 30, C - ex + 6, ey + 56, BLUSH, 120)
-    p.soft(C + ex - 6, ey + 30, C + ex + 44, ey + 56, BLUSH, 120)
+    p.soft(C - ex - 32, ey + 22, C - ex + 8, ey + 44, BLUSH, 105)
+    p.soft(C + ex - 8, ey + 22, C + ex + 32, ey + 44, BLUSH, 105)
     for s in (-1, 1):
         x = C + s * ex
         if blink:
-            p.arc(x - 20, ey - 14, x + 20, ey + 14, 20, 160, 6)
+            p.arc(x - 16, ey - 10, x + 16, ey + 10, 20, 160, 5)
         else:
-            r = 1.16 if eyes == "besar" else 1.0
-            p.ell(x - 21 * r, ey - 30 * r, x + 21 * r, ey + 30 * r, EYE, ow=0)
-            p.ell(x - 3, ey - 23 * r, x + 12, ey - 8 * r, WHITE, ow=0)
-            p.ell(x - 12, ey + 9, x - 4, ey + 17, WHITE, ow=0)
-    by = ey - 50
+            r = 1.14 if eyes == "besar" else 1.0
+            p.ell(x - 16 * r, ey - 22 * r, x + 16 * r, ey + 22 * r, EYE, ow=0)
+            p.ell(x - 2, ey - 17 * r, x + 10, ey - 5 * r, WHITE, ow=0)
+            p.ell(x - 9, ey + 7, x - 3, ey + 13, WHITE, ow=0)
+    by = ey - 38
     for s in (-1, 1):
         x = C + s * ex
-        if brows == "marah":
-            p.stroke([(x - s * 24, by + 2), (x + s * 18, by + 13)], 7)
+        if brows == "tegas":
+            p.stroke([(x - s * 18, by + 2), (x + s * 15, by + 8)], 5)
         elif brows == "sedih":
-            p.stroke([(x - s * 22, by + 14), (x + s * 18, by + 2)], 6)
+            p.stroke([(x - s * 16, by + 10), (x + s * 14, by + 2)], 5)
         elif brows == "naik":
-            p.arc(x - 22, by - 16, x + 22, by + 12, 200, 340, 6)
+            p.arc(x - 17, by - 12, x + 17, by + 8, 200, 340, 5)
         elif brows == "miring" and s == 1:
-            p.arc(x - 22, by - 18, x + 22, by + 10, 200, 340, 6)
+            p.arc(x - 17, by - 14, x + 17, by + 6, 200, 340, 5)
         else:
-            p.arc(x - 22, by - 8, x + 22, by + 18, 205, 335, 6)
-    p.arc(C - 9, ey + 32, C + 9, ey + 46, 20, 160, 4, SKIN_LINE)
-    my = ey + 72
+            p.arc(x - 17, by - 6, x + 17, by + 14, 205, 335, 5)
+    p.arc(C - 7, ey + 22, C + 7, ey + 34, 20, 160, 3.5, SKIN_LINE)
+    my = ey + 54
     kind, lv = mouth
     if kind == "buka":
         o = {1: 0.35, 2: 0.7, 3: 1.0}.get(lv, 0.7)
-        w = 25 + 12 * o
-        h = 13 + 28 * o
+        w = 19 + 9 * o
+        h = 10 + 21 * o
         lay = Image.new("RGBA", p.img.size, (0, 0, 0, 0))
         q = Pen(lay, p.k)
         q.chord(C - w, my - h, C + w, my + h, 0, 180, MOUTH, ow=0)
@@ -253,115 +275,139 @@ def _face(p, ey, ex, eyes, brows, mouth, blink):
         ImageDraw.Draw(m).chord(p.B(C - w, my - h, C + w, my + h), 0, 180, fill=255)
         lay.putalpha(ImageChops.multiply(lay.getchannel("A"), m))
         p.img.alpha_composite(lay)
-        p.d.chord(p.B(C - w, my - h, C + w, my + h), 0, 180, outline=OUT, width=p.W(5))
+        p.d.chord(p.B(C - w, my - h, C + w, my + h), 0, 180, outline=OUT, width=p.W(4.5))
     elif kind == "senyum":
-        p.arc(C - 28, my - 24, C + 28, my + 12, 25, 155, 6)
+        p.arc(C - 22, my - 18, C + 22, my + 10, 25, 155, 5)
+    elif kind == "senyum_tipis":
+        p.arc(C - 16, my - 10, C + 16, my + 8, 25, 155, 4.5)
     elif kind == "o":
-        p.ell(C - 14, my - 6, C + 14, my + 28, MOUTH, ow=5)
+        p.ell(C - 11, my - 5, C + 11, my + 21, MOUTH, ow=4.5)
     elif kind == "datar":
-        p.stroke([(C - 18, my + 8), (C + 18, my + 6)], 6)
+        p.stroke([(C - 14, my + 5), (C + 14, my + 4)], 5)
     elif kind == "cemberut":
-        p.arc(C - 22, my + 4, C + 22, my + 34, 205, 335, 6)
+        p.arc(C - 17, my + 2, C + 17, my + 26, 205, 335, 5)
 
 
-def _hand_open(p, x, y, up=False, s=1.25):
-    base = -90 if up else -35
+def _hand_open(p, x, y, up=False, s=0.92):
+    base = -90 if up else -28
     fingers = []
-    for a, l in zip((base - 33, base - 11, base + 11, base + 33), (34, 42, 40, 32)):
+    for a, l in zip((base - 30, base - 10, base + 10, base + 30), (30, 36, 35, 28)):
         r = math.radians(a)
-        fingers.append([(x + math.cos(r) * 16 * s, y + math.sin(r) * 16 * s),
-                        (x + math.cos(r) * (16 + l) * s, y + math.sin(r) * (16 + l) * s)])
-    r = math.radians(base - 95 if up else base - 85)
-    fingers.append([(x + math.cos(r) * 10 * s, y + math.sin(r) * 10 * s),
-                    (x + math.cos(r) * 40 * s, y + math.sin(r) * 40 * s)])
-    fw = 15 * s
+        fingers.append([(x + math.cos(r) * 14 * s, y + math.sin(r) * 14 * s),
+                        (x + math.cos(r) * (14 + l) * s, y + math.sin(r) * (14 + l) * s)])
+    r = math.radians(base - 90 if up else base - 82)
+    fingers.append([(x + math.cos(r) * 9 * s, y + math.sin(r) * 9 * s),
+                    (x + math.cos(r) * 34 * s, y + math.sin(r) * 34 * s)])
+    fw = 13 * s
     for f in fingers:
-        p.stroke(f, fw + 12, OUT)
-    p.ell(x - 30 * s, y - 28 * s, x + 30 * s, y + 28 * s, SKIN, ow=6)
+        p.stroke(f, fw + 9, OUT)
+    p.ell(x - 24 * s, y - 22 * s, x + 24 * s, y + 22 * s, SKIN, ow=5)
     for f in fingers:
         p.stroke(f, fw, SKIN)
-    p.ell(x - 23 * s, y - 21 * s, x + 23 * s, y + 21 * s, SKIN, ow=0)
+    p.ell(x - 18 * s, y - 16 * s, x + 18 * s, y + 16 * s, SKIN, ow=0)
 
 
-def _fist(p, x, y, index=False, s=1.25):
-    if index:
-        p.rr(x - 10 * s, y - 74 * s, x + 14 * s, y - 10 * s, 12 * s, SKIN)
-    p.ell(x - 30 * s, y - 28 * s, x + 30 * s, y + 26 * s, SKIN)
-    p.stroke([(x - 14 * s, y - 6 * s), (x + 16 * s, y - 6 * s)], 3, SKIN_LINE)
+def _fist(p, x, y, s=0.92):
+    p.ell(x - 24 * s, y - 22 * s, x + 24 * s, y + 22 * s, SKIN, ow=5)
+    p.stroke([(x - 10 * s, y - 4 * s), (x + 12 * s, y - 4 * s)], 2.5, SKIN_LINE)
 
 
-def _arm_anchor(p, pose):
+def _arm_anchor(p, pose, blz):
     C = CX
-    sh = (C + 158, 545)
+    sh = (C + 172, 442)
     if pose == "siaran":
-        # dua lengan rapi di depan ala presenter berita
-        p.line([(C - 158, 545), (C - 186, 650), (C - 30, 640)], 56, BLAZER)
-        p.line([sh, (C + 186, 650), (C + 30, 640)], 56, BLAZER)
-        p.ell(C - 48, 616, C + 4, 664, SKIN)
-        p.ell(C - 4, 616, C + 48, 664, SKIN)
+        p.line([(C - 172, 442), (C - 196, 565), (C - 32, 608)], 48, blz)
+        p.line([sh, (C + 196, 565), (C + 32, 608)], 48, blz)
+        p.ell(C - 42, 588, C + 4, 628, SKIN, ow=5)
+        p.ell(C - 4, 588, C + 42, 628, SKIN, ow=5)
     elif pose == "tunjuk_samping":
-        el, wr = (C + 240, 618), (C + 272, 508)
-        p.line([sh, el, wr], 58, BLAZER)
-        _hand_open(p, wr[0] + 10, wr[1] - 20)
+        p.line([(C - 172, 442), (C - 194, 565), (C - 68, 610)], 48, blz)
+        _fist(p, C - 60, 610, s=0.88)
+        el, wr = (C + 238, 540), (C + 290, 446)
+        p.line([sh, el, wr], 48, blz)
+        _hand_open(p, wr[0] + 8, wr[1] - 16, up=False, s=0.92)
     elif pose == "tunjuk_atas":
-        el, wr = (C + 230, 625), (C + 238, 505)
-        p.line([sh, el, wr], 58, BLAZER)
-        _fist(p, wr[0], wr[1] - 20, index=True)
+        p.line([(C - 172, 442), (C - 194, 565), (C - 68, 610)], 48, blz)
+        _fist(p, C - 60, 610, s=0.88)
+        el, wr = (C + 238, 520), (C + 276, 392)
+        p.line([sh, el, wr], 48, blz)
+        _hand_open(p, wr[0] + 4, wr[1] - 18, up=True, s=0.9)
     elif pose == "lambai":
-        el, wr = (C + 248, 542), (C + 260, 412)
-        p.line([sh, el, wr], 56, BLAZER)
-        _hand_open(p, wr[0], wr[1] - 24, up=True)
+        p.line([(C - 172, 442), (C - 194, 565), (C - 68, 610)], 48, blz)
+        _fist(p, C - 60, 610, s=0.88)
+        el, wr = (C + 246, 488), (C + 272, 355)
+        p.line([sh, el, wr], 48, blz)
+        _hand_open(p, wr[0], wr[1] - 20, up=True, s=0.92)
     elif pose == "mikir":
-        el, wr = (C + 130, 660), (C + 40, 500)
-        p.line([sh, el, wr], 56, BLAZER)
-        _fist(p, C + 34, 462)
+        p.line([(C - 172, 442), (C - 194, 565), (C - 68, 610)], 48, blz)
+        _fist(p, C - 60, 610, s=0.88)
+        el, wr = (C + 178, 560), (C + 44, 382)
+        p.line([sh, el, wr], 46, blz)
+        _fist(p, C + 36, 350, s=0.88)
 
 
-def _anchor_girl(p, expr, mouth, blink, pose):
+def _draw_desk(p):
     C = CX
+    p.rr(C - 340, 628, C + 340, 775, 22, (20, 32, 66), ow=5)
+    p.rr(C - 340, 628, C + 340, 650, 12, (46, 70, 130), ow=4)
+    p.rr(C - 260, 662, C + 260, 672, 5, (220, 34, 42), ow=0)
+
+
+def _anchor_girl(p, expr, mouth, blink, pose, pal_name, desk=True):
+    C = CX
+    hij, hij_sh, hij_hi, blz, blz_sh, blz_hi = HIJAB_PALET.get(pal_name, HIJAB_PALET["hijau_emerald"])
     eyes, brows, _ = EKSPRESI.get(expr, EKSPRESI["serius"])
-    # blazer navy formal + blus dalam putih
-    p.rr(C - 216, 512, C + 216, 840, 124, BLAZER)
-    p.poly([(C - 74, 514), (C + 74, 514), (C + 28, 675), (C - 28, 675)], INNER_SHIRT, ow=5)
-    # kerah blazer
-    p.poly([(C - 98, 514), (C - 46, 520), (C - 28, 675), (C - 92, 625)], BLAZER_HI, ow=5)
-    p.poly([(C + 98, 514), (C + 46, 520), (C + 28, 675), (C + 92, 625)], BLAZER_HI, ow=5)
-    # clip-on mic berita di kerah
-    p.rr(C + 42, 578, C + 58, 606, 5, (30, 34, 44), ow=3)
-    p.ell(C + 44, 574, C + 56, 586, NEWS_RED, ow=2)
+
+    # 1. Badan & bahu blazer yang tegas dan proporsional
+    p.rr(C - 220, 392, C + 220, 775, 108, blz)
+    # blus putih kerah V di dalam blazer
+    p.poly([(C - 74, 392), (C + 74, 392), (C + 26, 560), (C - 26, 560)], INNER_SHIRT, ow=4.5)
+    # kerah blazer kiri & kanan
+    p.poly([(C - 102, 394), (C - 50, 400), (C - 24, 560), (C - 92, 515)], blz_hi, ow=4.5)
+    p.poly([(C + 102, 394), (C + 50, 400), (C + 24, 560), (C + 92, 515)], blz_hi, ow=4.5)
+    # garis bayangan lengan blazer
+    p.stroke([(C - 156, 470), (C - 166, 610)], 4, blz_sh)
+    p.stroke([(C + 156, 470), (C + 166, 610)], 4, blz_sh)
+    # clip-on mic berita di kerah blazer
+    p.rr(C + 44, 488, C + 58, 514, 4, (28, 32, 42), ow=2.5)
+    p.ell(C + 46, 484, C + 56, 494, RED, ow=1.5)
 
     if pose not in ("diam", "mikir", "siaran"):
-        _arm_anchor(p, pose)
+        _arm_anchor(p, pose, blz)
 
-    # hijab rapi menjuntai formal di atas bahu
+    # 2. Hijab segiempat rapi (menutup leher & dada atas secara menyudut, tidak menggembung!)
     drape = (
-        bez((C - 112, 300), (C - 182, 410), (C - 176, 540), (C - 122, 625), 18)
-        + [(C, 650)]
-        + bez((C + 122, 625), (C + 176, 540), (C + 182, 410), (C + 112, 300), 18)
+        bez((C - 94, 240), (C - 118, 340), (C - 106, 420), (C, 466), 16)
+        + bez((C, 466), (C + 106, 420), (C + 118, 340), (C + 94, 240), 16)
     )
-    p.poly(drape, HIJAB)
-    p.arc(C - 118, 430, C + 118, 595, 30, 150, 5, HIJAB_SH)
-    # kepala kerudung
-    p.ell(C - 148, 92, C + 148, 440, HIJAB)
-    p.soft(C - 118, 106, C - 30, 176, HIJAB_HI, 150)
-    p.arc(C - 120, 350, C + 120, 470, 25, 155, 6, HIJAB_SH)
-    # wajah
-    p.ell(C - 116, 150, C + 116, 414, SKIN, ow=6)
-    _face(p, 286, 50, eyes, brows, mouth, blink)
+    p.poly(drape, hij)
+    p.arc(C - 84, 320, C + 84, 428, 28, 152, 4.5, hij_sh)
+
+    # 3. Kepala hijab pas & bersih (tanpa bercak lingkaran aneh)
+    p.ell(C - 114, 78, C + 114, 342, hij)
+    p.arc(C - 92, 94, C + 92, 220, 200, 320, 6, hij_hi)
+    p.arc(C - 96, 278, C + 96, 366, 24, 156, 5, hij_sh)
+
+    # 4. Wajah proporsional & manis
+    p.ell(C - 90, 120, C + 90, 324, SKIN, ow=5)
+    _face(p, 218, 38, eyes, brows, mouth, blink)
+
     if pose in ("mikir", "siaran"):
-        _arm_anchor(p, pose)
+        _arm_anchor(p, pose, blz)
+    if desk:
+        _draw_desk(p)
 
 
 @functools.lru_cache(maxsize=64)
-def karakter(kind, h, expr="serius", mouth=None, blink=False, pose="siaran", flip=False):
-    """Sprite RGBA presenter wanita berhijab, tinggi h piksel (cache dibatasi 64 agar hemat RAM)."""
+def karakter(kind, h, expr="serius", mouth=None, blink=False, pose="siaran", flip=False, palette="hijau_emerald", desk=True):
+    """Sprite RGBA presenter wanita berhijab proporsional (cache dibatasi 64)."""
     if mouth is None:
         mouth = EKSPRESI.get(expr, EKSPRESI["serius"])[2]
     if expr == "mikir" and pose in ("diam", "siaran"):
         pose = "mikir"
     k = h / CH * SS
     img = Image.new("RGBA", (int(CW * k), int(CH * k)), (0, 0, 0, 0))
-    _anchor_girl(Pen(img, k, ow=6), expr, mouth, blink, pose)
+    _anchor_girl(Pen(img, k, ow=5), expr, mouth, blink, pose, palette, desk=desk)
     out = _finish(img, CW * h / CH, h)
     return out.transpose(Image.FLIP_LEFT_RIGHT) if flip else out
 
@@ -677,6 +723,18 @@ def lingkaran_ikon(name, size, bg=(255, 214, 38)):
     return im
 
 
+def ikon_atau_file(name, size, projdir=""):
+    if name and (name.lower().endswith(".png") or name.lower().endswith(".jpg") or "/" in name):
+        p = name if os.path.isabs(name) else os.path.join(projdir, name)
+        if os.path.exists(p):
+            im = ImageOps.exif_transpose(Image.open(p)).convert("RGBA")
+            im.thumbnail((size, size), Image.LANCZOS)
+            out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            out.alpha_composite(im, ((size - im.width) // 2, (size - im.height) // 2))
+            return out
+    return ikon(name, size)
+
+
 # ================================================================ TEKS & UI
 def _tokens(text):
     out = []
@@ -802,59 +860,79 @@ def pil_judul(text, size, fill=NEWS_RED, color=WHITE, pad=(0.75, 0.36), max_w=20
 def badge_berita(text, size, fill=NEWS_RED, dot=True):
     t = teks(text.upper(), size, 1200, color=WHITE, accent=NEWS_YELLOW, weight="black")
     pad_x = int(size * 0.65)
-    pad_y = int(size * 0.28)
+    pad_y = int(size * 0.26)
     dot_space = int(size * 0.9) if dot else 0
     w = t.width + pad_x * 2 + dot_space
     h = t.height + pad_y * 2 - int(size * 0.12)
     k = 2
     img = Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=10 * k, fill=fill + (242,))
+    d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=8 * k, fill=fill + (245,))
     if dot:
         cx, cy, rr = int((pad_x + size * 0.26) * k), h * k // 2, int(size * 0.22 * k)
         d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=WHITE + (255,))
     img = img.resize((w, h), Image.LANCZOS)
     img.alpha_composite(t, (pad_x + dot_space, pad_y - int(size * 0.06)))
-    return bayangan(img, blur=6, off=(0, 3), alpha=80)
+    return bayangan(img, blur=6, off=(0, 3), alpha=70)
 
 
-def watermark_channel(text, size):
-    t = teks(text.upper(), size, 1200, color=WHITE, accent=NEWS_RED, weight="black",
-             stroke=max(2, int(size * 0.08)), stroke_col=(0, 0, 0))
-    pad_x = int(size * 0.45)
-    pad_y = int(size * 0.22)
-    w, h = t.width + pad_x * 2, t.height + pad_y * 2
-    k = 2
-    img = Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=10 * k, fill=(10, 14, 28, 175))
-    d.rounded_rectangle([0, 0, int(10 * k), h * k - 1], radius=4 * k, fill=NEWS_RED + (255,))
-    img = img.resize((w, h), Image.LANCZOS)
-    img.alpha_composite(t, (pad_x + int(size * 0.12), pad_y - int(size * 0.05)))
-    return img
+@functools.lru_cache(maxsize=32)
+def logo_channel(text, size, shimmer_step=-1):
+    """Logo transparan BLACKER bergaya TV + kilau cahaya putih miring (tanpa kotak hitam)."""
+    custom = os.path.join(HERE, "..", "assets", "logo.png")
+    if os.path.exists(custom):
+        base = Image.open(custom).convert("RGBA")
+        h = max(24, int(size * 1.45))
+        w = max(24, int(base.width * h / max(1, base.height)))
+        base = base.resize((w, h), Image.LANCZOS)
+    else:
+        base = teks(text.upper(), int(size * 1.15), 1200, color=(248, 250, 255), accent=NEWS_RED,
+                    weight="black", stroke=max(2, int(size * 0.07)), stroke_col=(0, 0, 0))
+    if shimmer_step >= 0:
+        phase = shimmer_step / 14.0
+        w, h = base.size
+        sw = max(14, int(w * 0.26))
+        cx = -sw + (w + sw * 2) * phase
+        tilt = int(h * 0.45)
+        shine = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(shine).polygon([
+            (cx - sw / 2, h),
+            (cx + sw / 2, h),
+            (cx + sw / 2 + tilt, 0),
+            (cx - sw / 2 + tilt, 0),
+        ], fill=(255, 255, 255, 195))
+        shine = shine.filter(ImageFilter.GaussianBlur(max(2, int(size * 0.16))))
+        # Hanya terangi huruf logo yang opak, latar tetap 100% transparan
+        shine.putalpha(ImageChops.multiply(shine.getchannel("A"), base.getchannel("A")))
+        out = base.copy()
+        out.alpha_composite(shine)
+    else:
+        out = base
+    return bayangan(out, blur=6, off=(0, 3), alpha=125)
 
 
 def lower_third(headline, sub=None, W=1920, u=1.0, dark_scrim=True):
+    """Bar bawah: badge TERKINI (sub) tepat di atas headline kuning/putih."""
     max_tw = int(W * 0.88)
-    fs = int((60 if len(headline) < 58 else 50) * u)
+    fs = int((56 if len(headline) < 58 else 46) * u)
     ht = teks(headline.upper(), fs, max_tw, color=NEWS_YELLOW, accent=WHITE, weight="black",
               align="left", spacing=1.08, stroke=max(2, int(4 * u)), stroke_col=(0, 0, 0))
-    st = teks(sub.upper(), int(26 * u), max_tw, color=WHITE, accent=NEWS_YELLOW, weight="bold") if sub else None
-    bar_h = ht.height + (st.height + int(18 * u) if st else 0) + int(42 * u)
+    bdg = badge_berita(sub, int(23 * u), fill=NEWS_RED, dot=True) if sub else None
+    bar_h = ht.height + (bdg.height + int(6 * u) if bdg else 0) + int(36 * u)
     img = Image.new("RGBA", (W, bar_h), (0, 0, 0, 0))
     if dark_scrim:
         g = Image.new("RGBA", (1, 128), (0, 0, 0, 0))
         for i in range(128):
-            a = int(232 * (i / 127) ** 0.75)
+            a = int(234 * (i / 127) ** 0.72)
             g.putpixel((0, i), (8, 12, 24, a))
         img.alpha_composite(g.resize((W, bar_h), Image.BILINEAR), (0, 0))
     x0 = int(W * 0.045)
     d = ImageDraw.Draw(img)
-    y_top = int(18 * u)
-    d.rectangle([x0 - int(18 * u), y_top, x0 - int(6 * u), bar_h - int(14 * u)], fill=NEWS_RED + (255,))
-    if st:
-        img.alpha_composite(badge_berita(sub, int(24 * u), fill=NEWS_RED, dot=False), (x0, y_top - int(10 * u)))
-        y_top += st.height + int(16 * u)
+    y_top = int(14 * u)
+    d.rectangle([x0 - int(18 * u), y_top, x0 - int(7 * u), bar_h - int(14 * u)], fill=NEWS_RED + (255,))
+    if bdg:
+        img.alpha_composite(bdg, (x0 - int(10 * u), y_top - int(10 * u)))
+        y_top += bdg.height - int(4 * u)
     img.alpha_composite(ht, (x0, y_top))
     return img
 
@@ -870,19 +948,18 @@ def ticker_strip(text, height, font_size):
 
 
 @functools.lru_cache(maxsize=16)
-def pip_bg(w, h, r=20):
+def pip_bg(w, h, r=18):
     k = 2
     img = Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=r * k, fill=(16, 28, 62, 238),
-                          outline=(220, 34, 42, 255), width=5 * k)
+    ImageDraw.Draw(img).rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=r * k,
+                                          fill=(16, 28, 62, 242), outline=(220, 34, 42, 255), width=5 * k)
     return img.resize((w, h), Image.LANCZOS)
 
 
-def pip_compose(spr, w, h, r=20):
+def pip_compose(spr, w, h, r=18):
     box = pip_bg(w, h, r).copy()
     inner = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    inner.alpha_composite(spr, ((w - spr.width) // 2, h - int(spr.height * 0.88)))
+    inner.alpha_composite(spr, ((w - spr.width) // 2, max(6, int(h * 0.06))))
     m = Image.new("L", (w, h), 0)
     ImageDraw.Draw(m).rounded_rectangle([4, 4, w - 5, h - 5], radius=max(4, r - 3), fill=255)
     inner.putalpha(ImageChops.multiply(inner.getchannel("A"), m))
@@ -911,6 +988,32 @@ def foto_crop_zoom(im, w, h, zoom=1.0, pan=(0.0, 0.0)):
     return im.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((w, h), Image.BILINEAR)
 
 
+def foto_bingkai(im, W, H, zoom=1.0, u=1.0, sorot=None, prog=0.0):
+    """Tampilkan foto vertikal/kotak/potret di atas latar blur estetik agar wajah tidak terpotong."""
+    bg = foto_crop_zoom(im, W, H, zoom=1.12).filter(ImageFilter.GaussianBlur(max(12, int(22 * u))))
+    bg = Image.blend(bg, Image.new("RGB", (W, H), (8, 12, 24)), 0.48).convert("RGBA")
+
+    max_fw = int(W * 0.72)
+    max_fh = int(H * 0.68)
+    sw, sh = im.size
+    sc = min(max_fw / max(1, sw), max_fh / max(1, sh))
+    fw, fh = max(40, int(sw * sc)), max(40, int(sh * sc))
+    fg = foto_crop_zoom(im, fw, fh, zoom=zoom).convert("RGBA")
+
+    if isinstance(sorot, dict) and prog >= 0.15:
+        sx = int(sorot.get("x", 0.5) * fw)
+        sy = int(sorot.get("y", 0.5) * fh)
+        sr = int(sorot.get("r", 0.18) * min(fw, fh))
+        gambar_sorot(fg, sx, sy, sr, u)
+
+    pad = max(4, int(5 * u))
+    frame = Image.new("RGBA", (fw + pad * 2, fh + pad * 2), (245, 248, 255, 255))
+    frame.alpha_composite(fg, (pad, pad))
+    sh_frame = bayangan(frame, blur=16, off=(0, 8), alpha=130)
+    bg.alpha_composite(sh_frame, ((W - sh_frame.width) // 2, int(H * 0.44 - sh_frame.height / 2)))
+    return bg.convert("RGB")
+
+
 def gambar_sorot(img, cx, cy, r, u=1.0):
     d = ImageDraw.Draw(img)
     rr = int(r)
@@ -930,10 +1033,10 @@ def _grad(W, H, top, bot):
 def latar(name, W, H):
     top, bot = LATAR.get(name, LATAR["berita"])
     img = _grad(W, H, top, bot).convert("RGBA")
-    if name in ("berita", "studio", "merah", "biru_gelap", "abu_gelap"):
+    if name != "abu":
         lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(lay)
-        glow_col = (210, 32, 42, 42) if name != "merah" else (255, 80, 60, 48)
+        glow_col = (210, 32, 42, 40) if name not in ("ekonomi", "internasional") else (38, 170, 130, 38)
         d.ellipse([-0.2 * W, -0.25 * H, 0.45 * W, 0.55 * H], fill=glow_col)
         d.ellipse([0.55 * W, 0.45 * H, 1.25 * W, 1.3 * H], fill=(42, 110, 235, 36))
         step = max(40, int(min(W, H) * 0.08))
