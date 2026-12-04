@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-audio.py - musik berita orisinal (news pulse) + SFX + ducking + gabung video + verifikasi.
-
-Pakai:
-  python3 audio.py <folder_proyek> [--musik auto|berita|ceria|none|<file>] [--vol-musik 0.16] [--tanpa-sfx]
+audio.py - musik berita + SFX + jeda VO saat klip video diputar + ducking + verifikasi.
 """
 import os, sys, json, re, argparse, subprocess, wave
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import timing
 
 SR = 44100
 
@@ -19,12 +17,10 @@ def _env(n, a=0.005, d=0.3):
 
 
 def musik_berita(total, bpm=112, seed=2):
-    """Musik latar TV berita orisinal bebas hak cipta (pulse bass + synth pad + news tick)."""
     rng = np.random.default_rng(seed)
     n = int((total + 1.5) * SR)
     out = np.zeros(n, np.float32)
     beat = 60.0 / bpm
-    # D minor -> Bb -> C -> A minor (nuansa serius & tegas)
     chords = [[50, 57, 62], [46, 53, 58], [48, 55, 60], [45, 52, 57]]
     hz = lambda m: 440.0 * 2 ** ((m - 69) / 12.0)
 
@@ -32,13 +28,11 @@ def musik_berita(total, bpm=112, seed=2):
     t = 0.0
     while t < total:
         ch = chords[bar % 4]
-        # 16th-note subtle news pulse & hi-hat tick
         for k in range(16):
             tt = t + k * (beat / 4.0)
             if tt >= total:
                 break
             a = int(tt * SR)
-            # muted arp bass di not ke-8
             if k % 2 == 0:
                 m = ch[0] if k in (0, 6, 12) else ch[1]
                 ln = int(0.24 * SR)
@@ -46,11 +40,9 @@ def musik_berita(total, bpm=112, seed=2):
                 s = (np.sin(2 * np.pi * hz(m - 12) * tb) + 0.3 * np.sin(2 * np.pi * hz(m) * tb))
                 s *= _env(ln, 0.005, 0.11) * (0.48 if k % 4 == 0 else 0.25)
                 out[a:a + ln] += s[:max(0, n - a)]
-            # broadcast tick halus
             ln_t = int(0.035 * SR)
             tk = rng.standard_normal(ln_t) * _env(ln_t, 0.001, 0.01) * (0.09 if k % 4 == 0 else 0.04)
             out[a:a + ln_t] += tk[:max(0, n - a)]
-        # pad hangat lembut tiap bar
         a0 = int(t * SR)
         ln_p = int(beat * 4.0 * SR)
         tp = np.arange(ln_p) / SR
@@ -132,6 +124,66 @@ def sfx(kind):
     return np.zeros(1)
 
 
+def _decode_stereo(path):
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", path, "-ac", "2", "-ar", str(SR), "-f", "s16le", "-"],
+        capture_output=True
+    ).stdout
+    if not raw:
+        return np.zeros((0, 2), np.float32)
+    return (np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0).reshape(-1, 2)
+
+
+def _fade_edges(seg, ms=18):
+    if len(seg) < 4:
+        return seg
+    k = min(len(seg) // 2, int(SR * ms / 1000))
+    if k > 0:
+        w = np.linspace(0.0, 1.0, k, dtype=np.float32)[:, None]
+        seg[:k] *= w
+        seg[-k:] *= w[::-1]
+    return seg
+
+
+def _build_speech_track(total, vo, plan):
+    """Rakit track ucapan (VO terjeda rapi + suara asli klip video yang disetarakan volumenya)."""
+    n_tot = int(np.ceil(total * SR))
+    buf = np.zeros((n_tot, 2), np.float32)
+    vo_rms = 0.08
+    if vo and plan.get("vo_segs"):
+        src = _decode_stereo(vo)
+        nz = np.abs(src) > 0.01
+        if np.any(nz):
+            vo_rms = float(np.sqrt(np.mean(src[nz] ** 2)))
+        for out_s, in_s, in_e in plan["vo_segs"]:
+            a0, a1 = int(in_s * SR), min(len(src), int(in_e * SR))
+            b0 = int(out_s * SR)
+            if a1 > a0 and b0 < n_tot:
+                seg = _fade_edges(src[a0:a1].copy(), 18)
+                ln = min(len(seg), n_tot - b0)
+                buf[b0:b0 + ln] += seg[:ln]
+
+    for out_s, cpath, c_in, c_dur, vol in plan.get("clip_segs", []):
+        if not cpath or not os.path.exists(cpath):
+            continue
+        csrc = _decode_stereo(cpath)
+        if len(csrc) == 0:
+            continue
+        a0 = int(c_in * SR)
+        a1 = min(len(csrc), int((c_in + c_dur) * SR))
+        b0 = int(out_s * SR)
+        if a1 > a0 and b0 < n_tot:
+            seg = _fade_edges(csrc[a0:a1].copy(), 25)
+            nz = np.abs(seg) > 0.01
+            if np.any(nz):
+                c_rms = float(np.sqrt(np.mean(seg[nz] ** 2)))
+                gain = min(3.0, max(0.3, vo_rms / max(c_rms, 1e-4))) * vol
+                seg = np.clip(seg * gain, -0.95, 0.95)
+            ln = min(len(seg), n_tot - b0)
+            buf[b0:b0 + ln] += seg[:ln]
+    return buf
+
+
 def tulis_wav(path, x):
     x = np.clip(x, -1, 1)
     st = np.stack([x, x], 1) if x.ndim == 1 else x
@@ -168,8 +220,11 @@ def main():
 
     total = float(tl["durasi"])
     vo = tl["vo"]
+    plan = tl.get("plan") or timing.rencana_audio(proj["adegan"], vo, projdir=pd)
+    has_speech = bool(vo or plan.get("clip_segs"))
+
     mus = a.musik or proj.get("musik", "auto")
-    vm = a.vol_musik if a.vol_musik is not None else float(proj.get("vol_musik", 0.16 if vo else 0.35))
+    vm = a.vol_musik if a.vol_musik is not None else float(proj.get("vol_musik", 0.16 if has_speech else 0.35))
 
     mpath = None
     if mus and mus != "none":
@@ -201,17 +256,22 @@ def main():
             track[i:i + len(s)] += s[:max(0, len(track) - i)]
     tulis_wav(spath, track[:int(total * SR)] * 0.45)
 
+    vopath = None
+    if has_speech:
+        vopath = os.path.join(out, "speech.wav")
+        tulis_wav(vopath, _build_speech_track(total, vo, plan))
+
     ins = ["-i", os.path.join(out, "video_bisu.mp4")]
     fl = []
     mixes = []
     idx = 1
-    if vo:
-        ins += ["-i", vo]
+    if vopath:
+        ins += ["-i", vopath]
         fl.append(f"[{idx}:a]aresample={SR},aformat=channel_layouts=stereo,apad=whole_dur={total:.3f},asplit=2[vo][key]")
         idx += 1
     if mpath:
         ins += ["-i", mpath]
-        if vo:
+        if vopath:
             fl.append(f"[{idx}:a]volume={vm}[m0]")
             fl.append("[m0][key]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[mus]")
         else:
@@ -221,7 +281,7 @@ def main():
     ins += ["-i", spath]
     fl.append(f"[{idx}:a]volume=0.5[sx]")
     mixes.append("[sx]")
-    if vo:
+    if vopath:
         mixes = ["[vo]"] + mixes
     fl.append("".join(mixes) + f"amix=inputs={len(mixes)}:normalize=0:duration=first,atrim=0:{total:.3f},loudnorm=I=-16:TP=-1.5:LRA=11,aresample={SR}[a]")
 
@@ -246,8 +306,7 @@ def main():
     au = [s for s in info["streams"] if s["codec_type"] == "audio"]
     ok = abs(dur - total) < 0.25 and vs["codec_name"] == "h264" and au and au[0]["codec_name"] == "aac"
     if vo:
-        from timing import durasi
-        ok = ok and dur + 0.05 >= durasi(vo)
+        ok = ok and dur + 0.05 >= timing.durasi(vo)
 
     print(f"{'FINAL OK' if ok else 'FINAL PERIKSA'} {dst}")
     if os.path.isdir("/mnt/user-data/outputs"):
