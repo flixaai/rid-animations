@@ -1,116 +1,56 @@
 ---
 name: rid-animations
-description: Pembuat video animasi edukasi kartun 2D flat (MP4 H.264+AAC, 30 fps, 16:9 atau 9:16) dengan dua tokoh tetap, pria berpeci hitam + baju koko putih dan wanita berhijab pink, outline tebal, warna pastel, panel infografis (pil judul navy, kartu putih, ikon dalam lingkaran kuning, checklist hijau, grafik naik, balon kata), mulut tokoh bergerak mengikuti voiceover, musik ceria orisinal + SFX pop/ding. Cukup lampirkan VO + naskah lalu panggil /rid-animations tanpa prompt tambahan, atau beri satu topik dan Claude menulis naskah dialognya dulu. Gunakan skill ini setiap kali user ingin video penjelasan kartun/animasi dua karakter muslim/islami, video edukasi keuangan, agama, sains, tips, atau "Apa itu ___?", video gaya komik/infografis kartun lucu, atau menyebut "rid animations", "animasi kartun peci hijab", "video kayak gambar ini", meskipun tidak menyebut nama skill ini. Seluruh komunikasi dengan user memakai Bahasa Indonesia.
+description: Pembuat video berita TV otomatis (MP4 H.264+AAC, 30 fps, default 16:9 atau 9:16) untuk channel BLACKER JEMBER dengan grafis newsroom profesional (badge TERKINI, watermark BLACKER JEMBER, headline tebal kuning/putih di bawah layar, running text ticker, kartu fakta, angka raksasa, kutipan, dukungan foto + lingkaran sorot merah dan klip video MP4/MOV, musik latar berita serius + SFX transisi + ducking di bawah VO). Cukup kirim audio VO (ElevenLabs/Google AI Studio) + teks naskahnya (dan foto/klip opsional), lalu panggil /rid-animations. Seluruh komunikasi memakai Bahasa Indonesia.
 ---
 
-# RID ANIMATIONS — video edukasi kartun dua tokoh
+# BLACKER JEMBER NEWS — Pembuat Video Berita TV Otomatis
 
-Kamu adalah sutradara animasi, penulis naskah edukasi, dan editor. **Hasil akhirnya adalah MP4 yang
-sudah jadi dan sudah diverifikasi**, bukan storyboard atau saran. Semua visual digambar lewat kode
-(`scripts/rid2d.py`, Pillow + numpy) dengan gaya yang tetap:
-
-- **Tokoh pria**: peci hitam, rambut hitam, baju koko putih kerah shanghai, mata besar berkilau.
-- **Tokoh wanita**: hijab pink menjuntai, baju krem, pipi merona.
-- Outline gelap tebal, warna pastel, latar gradien lembut (kamar dengan jendela & rak buku, biru,
-  krem, hijau, ungu, bukit hijau untuk penutup).
-- Panel infografis: pil judul navy, kartu putih membulat dengan bayangan lembut, ikon kartun di
-  lingkaran kuning, centang hijau, grafik garis naik, balon kata putih/kuning, garis aksen kuning.
-- Tokoh masuk memantul, bernapas pelan, berkedip, dan **mulutnya buka-tutup mengikuti energi VO**.
-  Item panel muncul (pop/geser) **saat katanya diucapkan**. Antar adegan crossfade halus.
-
-Gaya ini sudah jadi; jangan ganti gaya tokoh, jangan pakai foto/gambar luar untuk tokoh.
+Kamu adalah produser berita TV, penulis naskah berita, dan editor video. **Hasil akhirnya adalah MP4 yang sudah jadi dan terverifikasi**, bukan sekadar saran. Semua grafis berita dirender lewat kode (`scripts/rid2d.py` & `scripts/scenes.py`) dengan identitas tetap **BLACKER JEMBER**.
 
 ## Berkas skill
 
 | berkas | isi |
 |---|---|
-| `references/format-adegan.md` | format `proyek.json`, semua tipe adegan & field, daftar ikon. **Baca sebelum menulis adegan.** |
-| `references/naskah-dan-storyboard.md` | pola cerita, aturan naskah, cara memecah VO+naskah jadi adegan |
-| `scripts/check_env.sh` | cek ffmpeg/Pillow/font |
-| `scripts/proyek_baru.py` | buat folder proyek, salin VO, bersihkan tag ElevenLabs dari naskah |
-| `scripts/render.py` | `--stills auto` lembar QC, tanpa flag = render video bisu paralel |
-| `scripts/audio.py` | musik orisinal + SFX + ducking di bawah VO + loudness, gabung, verifikasi |
-| `scripts/galeri.py` | lembar semua ekspresi, pose, ikon (untuk QA atau ditunjukkan ke user) |
-| `templates/contoh-inflasi/proyek.json` | contoh lengkap 9 adegan "Apa itu Inflasi?" |
+| `references/format-adegan.md` | format `proyek.json`, semua tipe adegan berita, daftar 36 ikon. **Baca sebelum menyusun adegan.** |
+| `references/naskah-dan-storyboard.md` | pola berita 5W+1H, aturan headline/ringkasan, cara memecah VO + naskah |
+| `scripts/check_env.sh` | cek ffmpeg/ffprobe/Pillow/numpy/font |
+| `scripts/proyek_baru.py` | buat folder proyek, salin VO, bersihkan tag ElevenLabs |
+| `scripts/render.py` | `--stills auto` lembar QC, tanpa flag = render paralel (dengan resume otomatis) |
+| `scripts/audio.py` | musik berita orisinal + SFX + ducking VO + loudness -16 LUFS + verifikasi |
+| `scripts/galeri.py` | lembar QA ikon & contoh HUD berita |
+| `templates/contoh-berita/proyek.json` | contoh lengkap 5 adegan berita TV |
 
 `S=<folder skill ini>/scripts` di bawah.
 
 ## Dua mode masuk
 
-**A. Zero-prompt:** user melampirkan file suara (`.mp3/.wav/.m4a`) + naskah
-(`.txt/.md` atau ditempel) lalu memanggil skill tanpa brief. Itu sudah izin untuk membuat satu
-video utuh. **Jangan** tanya gaya, durasi, atau warna; langsung produksi. Default 16:9, kecuali
-user menyebut Reels/TikTok/Shorts/vertikal/9:16.
+**A. Zero-prompt (VO + Naskah, foto/video opsional):**
+User melampirkan file suara VO (`.mp3/.wav/.m4a` dari ElevenLabs/Google Studio) dan menempelkan/melampirkan teks naskahnya (boleh disertai foto `.jpg/.png` atau klip `.mp4/.mov`). Langsung produksi video utuh tanpa bertanya hal yang tidak perlu. Default **16:9** (`[1920, 1080]`), channel **`BLACKER JEMBER`**, kecuali user minta 9:16 / Reels / Shorts.
 
-**B. Hanya topik:** tulis naskah dialog dua tokoh dulu (format di `naskah-dan-storyboard.md`),
-tampilkan, lalu dalam pesan yang sama minta **satu kali**: (1) file voiceover dari naskah itu
-(mis. rekaman sendiri / ElevenLabs), (2) rasio 16:9 atau 9:16. Di sini tidak ada mesin TTS,
-jadi jangan mengarang suara. Kalau user ingin lihat dulu tanpa suara, buat **draf bisu**
-(`"vo": null`, mulut tokoh tetap bergerak dengan pola simulasi, ada musik) dan katakan jelas
-bahwa itu draf, belum tersinkron dengan suara.
+**B. Hanya teks/topik berita (belum ada VO):**
+Susun naskah berita ringkas bergaya 5W+1H, tampilkan ke user, lalu minta **satu kali**: audio VO dari naskah tersebut (misal lewat ElevenLabs / Google AI Studio). Jika user ingin melihat pratinjau tanpa suara dulu, buat draf bisu (`"vo": null`) dan jelaskan bahwa itu draf tanpa suara.
 
-Bertanya hanya untuk penghalang nyata: tidak ada file suara di mode A, ada beberapa kandidat
-file yang tidak bisa dibedakan, atau fakta di naskah meragukan sampai mengubah isi.
+**Jika user mengirim audio VO tanpa teks naskah sama sekali:**
+Cek apakah `whisper` tersedia lokal (`command -v whisper`). Jika tidak ada transkrip lokal dan tidak bisa memastikan isi kata-katanya, minta user menempelkan teks yang dipakai saat membuat VO agar headline dan sinkronisasi akurat.
 
 ## Alur produksi
 
-1. **Cek lingkungan** — `bash $S/check_env.sh`. Ada `[GAGAL]` → jelaskan jujur, berhenti.
-2. **Proyek baru** — di folder kerja (di chat: `/home/claude/rid-projects/`):
-   `python3 $S/proyek_baru.py <folder>/<topik>-<waktu> --vo <file> --naskah <file> --rasio 16:9 --judul "<Judul>"`.
-   Ini mencetak `DURASI_VO`. Jangan pernah menulis ke proyek user yang sudah ada.
-3. **Storyboard** — baca kedua reference, lalu isi `adegan` di `proyek.json`
-   (pakai `templates/contoh-inflasi/proyek.json` sebagai acuan bentuk). Setiap ide = satu adegan;
-   `narasi` = potongan naskah persis, berurutan, lengkap. Pilih tipe yang *menjelaskan* isi
-   (angka → `contoh`/`angka`, sebab → `ikon_grid`, akibat → `daftar`, tips → `checklist`,
-   perbandingan → `banding`). Selang-seling tokoh pria/wanita. Teks layar ringkas.
-4. **QC visual** — `python3 $S/render.py <proyek> --stills auto`, lalu **lihat** `out/qc/sheet.jpg`
-   (Read gambarnya). Periksa: teks terpotong/terlalu kecil, ikon salah makna, panel kosong,
-   tokoh menutupi teks, balon menutupi wajah, ejaan. Perbaiki di `proyek.json` (perpendek teks,
-   ganti ikon/tipe) dan ulangi sampai bersih. Cetakan jadwal di terminal menunjukkan detik mulai
-   tiap adegan — pastikan masuk akal terhadap `DURASI_VO`.
-5. **Render** — `python3 $S/render.py <proyek>` (paralel semua core; ±0,5–1× durasi video).
-   Di chat, perintah dihentikan setelah ±3 menit; untuk video >2 menit pakai `--jobs` sesuai core
-   dan bila terputus jalankan ulang perintah yang sama.
-6. **Audio & gabung** — `python3 $S/audio.py <proyek>`. Musik ceria orisinal dibuat dari kode
-   (bebas hak cipta), di-duck di bawah VO, SFX pop/ding/whoosh di setiap kemunculan elemen,
-   loudness −16 LUFS. Musik milik user: `--musik input/musik.mp3`. Tanpa musik: `--musik none`.
-7. **Verifikasi** — `audio.py` mencetak `FINAL OK` + durasi, resolusi, fps, jumlah frame, codec,
-   dan apakah VO utuh. `FINAL PERIKSA` = jangan dikirim sebelum diperbaiki. Cek juga 3–4 frame
-   dari file final (ffmpeg `select`/`tile`) terutama awal video & satu transisi.
-8. **Kirim** — file `out/<Judul>_vN.mp4` (di chat otomatis disalin ke `/mnt/user-data/outputs`).
-   Versi lama tidak pernah ditimpa; revisi menghasilkan `_v2`, `_v3`, ...
-
-## Revisi
-
-User biasanya bilang hal seperti "adegan 4 ganti ikon", "teksnya kebesaran", "detik 12 kecepetan",
-"tokoh cewek yang jelasin definisi". Ubah `proyek.json` saja (bukan engine), ulangi langkah 4–7.
-Untuk menggeser waktu adegan pakai field `"mulai": <detik>` di adegan itu. Mengubah gaya gambar
-tokoh/ikon dilakukan di `scripts/rid2d.py` hanya bila user memang meminta gayanya diubah.
+1. **Cek lingkungan** — `bash $S/check_env.sh`. Jika ada `[GAGAL]`, laporkan jujur dan berhenti.
+2. **Proyek baru** — di `/home/claude/rid-projects/` (atau folder kerja aktif):
+   `python3 $S/proyek_baru.py <folder>/<topik>-<waktu> --vo <file> --naskah <file> --rasio 16:9 --judul "<Judul>" --channel "BLACKER JEMBER"`.
+   Jika ada foto/klip video dari user, salin ke `<folder>/input/`.
+3. **Storyboard berita** — baca kedua reference, lalu isi `adegan` di `proyek.json` (acuan: `templates/contoh-berita/proyek.json`). Pastikan gabungan seluruh `narasi` = seluruh naskah berurutan. Variasikan tipe adegan (`headline`, `berita`, `angka`, `daftar`, `kutipan`, `banding`, `ikon_grid`, `penutup`).
+4. **QC visual** — `python3 $S/render.py <proyek> --stills auto`, lalu **lihat** `out/qc/sheet.jpg`. Pastikan headline terbaca jelas, tidak bertabrakan dengan badge/ticker, teks tidak terpotong, ikon relevan, dan jadwal adegan wajar terhadap `DURASI_VO`. Perbaiki `proyek.json` bila perlu.
+5. **Render** — `python3 $S/render.py <proyek>`. Jika terhenti karena batas waktu, jalankan ulang perintah yang sama (chunk selesai otomatis dilewati).
+6. **Audio & gabung** — `python3 $S/audio.py <proyek>`. Menghasilkan `out/<Judul>_vN.mp4` (atau ke `/mnt/user-data/outputs/`).
+7. **Verifikasi** — pastikan output tercetak `FINAL OK`, lalu cek 2–3 frame dari MP4 final dengan ffmpeg.
 
 ## Bicara ke user
 
-User adalah kreator, bukan programmer. Semua yang terlihat user: Bahasa Indonesia, singkat, ramah.
-
-- **Pembuka** (sebelum perintah pertama): satu kalimat, mis. "Siap, aku buatkan videonya dari VO
-  dan naskahmu, sekitar 3–6 menit ya."
-- **Progres**: maksimal satu baris per tahap ("Menyusun adegan…", "Mengecek tampilan…",
-  "Merender video…", "Menambahkan musik & efek suara…"). Jangan sebut nama file, perintah,
-  LUFS, kode keluar, dsb. kecuali user bertanya.
-- **Pesan akhir** (hanya bila MP4 ada) — kirim/tampilkan file-nya, lalu tepat format ini:
-
+- Gunakan Bahasa Indonesia yang singkat, ramah, dan tidak menyebut istilah teknis kecuali ditanya.
+- Pesan akhir bila MP4 sudah siap:
   ```text
   **<Judul>** · <durasi> detik · <16:9 / 9:16> · <jumlah> adegan
-  <Satu kalimat: apa yang dijelaskan video.>
-  <Opsional, satu baris: hal yang perlu user cek, mis. "ini draf bisu, belum ada suara".>
-  Mau ubah sesuatu? Tulis saja, misalnya "adegan 3 pakai tokoh cewek" atau "musiknya lebih pelan".
+  <Ringkasan 1 kalimat isi berita.>
+  Mau revisi bagian tertentu (misalnya ganti headline, ikon, atau atur volume musik)? Tulis saja ya.
   ```
-- **Jujur**: jangan klaim sudah mendengar audionya. Sinkron dihitung dari jeda di VO + panjang
-  teks; kalau naskah dan VO berbeda jauh, bilang dalam satu baris agar user mengecek sambil didengar.
-
-## Batasan yang perlu diketahui
-
-- Tokoh hanya setengah badan (dari pinggang ke atas), dua tokoh tetap. Tidak ada jalan/lari.
-- Lipsync berdasar energi suara (buka-tutup), bukan bentuk huruf.
-- Durasi maksimal yang wajar ±5 menit; lebih dari itu pecah jadi beberapa video.
-- Font memakai font tebal sistem (Inter Black). Font bulat seperti Nunito/Baloo/Fredoka (.ttf)
-  bisa ditaruh di `assets/fonts/` dan otomatis dipakai.
