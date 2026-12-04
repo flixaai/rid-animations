@@ -1,15 +1,20 @@
 {
  "judul": "Harga Minyak Dunia Melonjak",
- "channel": "BLACKER JEMBER",
+ "channel": "BLACKER",
  "ukuran": [1920, 1080],
  "fps": 30,
  "vo": null,
  "musik": "auto",
+ "hijab": "auto",
+ "latar": "auto",
  "badge": "TERKINI",
- "ticker": "BLACKER JEMBER — MENYAJIKAN INFORMASI AKTUAL, CEPAT, DAN TERPERCAYA",
+ "ticker": "BLACKER — MENYAJIKAN INFORMASI AKTUAL, CEPAT, DAN TERPERCAYA",
  "adegan": [
   {
    "tipe": "headline",
+   "posisi": "kiri",
+   "ekspresi": "serius",
+   "pose": "siaran",
    "kategori": "EKONOMI GLOBAL",
    "judul": "Harga Minyak Dunia Melonjak Tajam",
    "subjudul": "Sorotan dampak ke pasar energi dan biaya distribusi",
@@ -18,6 +23,8 @@
   },
   {
    "tipe": "angka",
+   "posisi": "kanan",
+   "ekspresi": "kaget",
    "judul": "KENAIKAN HARGA",
    "angka": "4,8%",
    "label": "kenaikan dalam sepekan terakhir",
@@ -37,15 +44,20 @@
   },
   {
    "tipe": "kutipan",
+   "posisi": "kiri",
+   "ekspresi": "tegas",
    "teks": "Pemerintah terus memantau pergerakan harga energi global dan menyiapkan langkah antisipasi.",
    "narasumber": "Keterangan Resmi",
    "narasi": "Pihak terkait menyatakan terus memantau pergerakan harga energi global serta menyiapkan langkah antisipasi."
   },
   {
    "tipe": "penutup",
-   "teks": "Ikuti terus perkembangan berita terbaru.\nSubscribe BLACKER JEMBER!",
+   "posisi": "kiri",
+   "ekspresi": "senyum",
+   "pose": "lambai",
+   "teks": "Ikuti terus perkembangan berita terbaru.\nJangan lupa subscribe BLACKER!",
    "ikon": ["megafon", "dunia", "koran"],
-   "narasi": "Ikuti terus perkembangan berita terbaru hanya di Blacker Jember."
+   "narasi": "Ikuti terus perkembangan berita terbaru hanya di Blacker."
   }
  ]
 }
