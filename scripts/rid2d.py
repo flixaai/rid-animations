@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-rid2d.py - engine grafis berita TV, presenter wanita berhijab proporsional, logo kilau, & ikon.
+rid2d.py - engine grafis berita TV, presenter hijab, logo kilau, foto mulus anti-lag, & ikon.
 """
 import math, os, glob, functools, subprocess, hashlib
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops, ImageOps
 
 SS = 3
 
-# ---------------------------------------------------------------- palet umum
 OUT = (26, 30, 44)
 WHITE = (255, 255, 255)
 NAVY = (22, 36, 76)
@@ -30,7 +29,6 @@ TONGUE = (244, 116, 120)
 BLUSH = (246, 146, 156)
 EYE = (22, 22, 30)
 
-# Variasi palet hijab + blazer presenter (anti konten berulang, termasuk variasi hijau)
 HIJAB_PALET = {
     "hijau_emerald": ((26, 138, 98), (16, 98, 68), (58, 174, 130), (30, 44, 80), (20, 30, 58), (52, 72, 124)),
     "hijau_sage":    ((86, 148, 118), (58, 112, 86), (124, 182, 152), (34, 46, 74), (22, 32, 54), (56, 74, 116)),
@@ -358,24 +356,18 @@ def _anchor_girl(p, expr, mouth, blink, pose, pal_name, desk=True):
     hij, hij_sh, hij_hi, blz, blz_sh, blz_hi = HIJAB_PALET.get(pal_name, HIJAB_PALET["hijau_emerald"])
     eyes, brows, _ = EKSPRESI.get(expr, EKSPRESI["serius"])
 
-    # 1. Badan & bahu blazer yang tegas dan proporsional
     p.rr(C - 220, 392, C + 220, 775, 108, blz)
-    # blus putih kerah V di dalam blazer
     p.poly([(C - 74, 392), (C + 74, 392), (C + 26, 560), (C - 26, 560)], INNER_SHIRT, ow=4.5)
-    # kerah blazer kiri & kanan
     p.poly([(C - 102, 394), (C - 50, 400), (C - 24, 560), (C - 92, 515)], blz_hi, ow=4.5)
     p.poly([(C + 102, 394), (C + 50, 400), (C + 24, 560), (C + 92, 515)], blz_hi, ow=4.5)
-    # garis bayangan lengan blazer
     p.stroke([(C - 156, 470), (C - 166, 610)], 4, blz_sh)
     p.stroke([(C + 156, 470), (C + 166, 610)], 4, blz_sh)
-    # clip-on mic berita di kerah blazer
     p.rr(C + 44, 488, C + 58, 514, 4, (28, 32, 42), ow=2.5)
     p.ell(C + 46, 484, C + 56, 494, RED, ow=1.5)
 
     if pose not in ("diam", "mikir", "siaran"):
         _arm_anchor(p, pose, blz)
 
-    # 2. Hijab segiempat rapi (menutup leher & dada atas secara menyudut, tidak menggembung!)
     drape = (
         bez((C - 94, 240), (C - 118, 340), (C - 106, 420), (C, 466), 16)
         + bez((C, 466), (C + 106, 420), (C + 118, 340), (C + 94, 240), 16)
@@ -383,12 +375,10 @@ def _anchor_girl(p, expr, mouth, blink, pose, pal_name, desk=True):
     p.poly(drape, hij)
     p.arc(C - 84, 320, C + 84, 428, 28, 152, 4.5, hij_sh)
 
-    # 3. Kepala hijab pas & bersih (tanpa bercak lingkaran aneh)
     p.ell(C - 114, 78, C + 114, 342, hij)
     p.arc(C - 92, 94, C + 92, 220, 200, 320, 6, hij_hi)
     p.arc(C - 96, 278, C + 96, 366, 24, 156, 5, hij_sh)
 
-    # 4. Wajah proporsional & manis
     p.ell(C - 90, 120, C + 90, 324, SKIN, ow=5)
     _face(p, 218, 38, eyes, brows, mouth, blink)
 
@@ -400,7 +390,6 @@ def _anchor_girl(p, expr, mouth, blink, pose, pal_name, desk=True):
 
 @functools.lru_cache(maxsize=64)
 def karakter(kind, h, expr="serius", mouth=None, blink=False, pose="siaran", flip=False, palette="hijau_emerald", desk=True):
-    """Sprite RGBA presenter wanita berhijab proporsional (cache dibatasi 64)."""
     if mouth is None:
         mouth = EKSPRESI.get(expr, EKSPRESI["serius"])[2]
     if expr == "mikir" and pose in ("diam", "siaran"):
@@ -417,8 +406,7 @@ def _arrow(p, x0, y0, x1, y1, w, col):
     ang = math.atan2(y1 - y0, x1 - x0)
     hx, hy = math.cos(ang), math.sin(ang)
     nx, ny = -hy, hx
-    hl = w * 1.6
-    hw = w * 1.25
+    hl, hw = w * 1.6, w * 1.25
     bx, by = x1 - hx * hl, y1 - hy * hl
     pts = [(x0 + nx * w / 2, y0 + ny * w / 2), (bx + nx * w / 2, by + ny * w / 2), (bx + nx * hw, by + ny * hw),
            (x1, y1), (bx - nx * hw, by - ny * hw), (bx - nx * w / 2, by - ny * w / 2), (x0 - nx * w / 2, y0 - ny * w / 2)]
@@ -878,7 +866,6 @@ def badge_berita(text, size, fill=NEWS_RED, dot=True):
 
 @functools.lru_cache(maxsize=32)
 def logo_channel(text, size, shimmer_step=-1):
-    """Logo transparan BLACKER bergaya TV + kilau cahaya putih miring (tanpa kotak hitam)."""
     custom = os.path.join(HERE, "..", "assets", "logo.png")
     if os.path.exists(custom):
         base = Image.open(custom).convert("RGBA")
@@ -902,7 +889,6 @@ def logo_channel(text, size, shimmer_step=-1):
             (cx - sw / 2 + tilt, 0),
         ], fill=(255, 255, 255, 195))
         shine = shine.filter(ImageFilter.GaussianBlur(max(2, int(size * 0.16))))
-        # Hanya terangi huruf logo yang opak, latar tetap 100% transparan
         shine.putalpha(ImageChops.multiply(shine.getchannel("A"), base.getchannel("A")))
         out = base.copy()
         out.alpha_composite(shine)
@@ -912,7 +898,6 @@ def logo_channel(text, size, shimmer_step=-1):
 
 
 def lower_third(headline, sub=None, W=1920, u=1.0, dark_scrim=True):
-    """Bar bawah: badge TERKINI (sub) tepat di atas headline kuning/putih."""
     max_tw = int(W * 0.88)
     fs = int((56 if len(headline) < 58 else 46) * u)
     ht = teks(headline.upper(), fs, max_tw, color=NEWS_YELLOW, accent=WHITE, weight="black",
@@ -972,33 +957,48 @@ def muat_foto(path):
 
 
 def foto_crop_zoom(im, w, h, zoom=1.0, pan=(0.0, 0.0)):
+    """Sub-pixel float box resize -> zoom Ken Burns halus 30fps tanpa lag/jitter."""
     sw, sh = im.size
     target_ar = w / max(1, h)
     src_ar = sw / max(1, sh)
     if src_ar > target_ar:
-        cw, ch = sh * target_ar, sh
+        cw, ch = sh * target_ar, float(sh)
     else:
-        cw, ch = sw, sw / target_ar
+        cw, ch = float(sw), sw / target_ar
     cw /= max(1.0, zoom)
     ch /= max(1.0, zoom)
     cx = sw * clamp(0.5 + pan[0] * 0.25, 0.2, 0.8)
     cy = sh * clamp(0.5 + pan[1] * 0.25, 0.2, 0.8)
-    x0 = clamp(cx - cw / 2, 0, max(0, sw - cw))
-    y0 = clamp(cy - ch / 2, 0, max(0, sh - ch))
-    return im.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((w, h), Image.BILINEAR)
+    x0 = clamp(cx - cw / 2, 0.0, max(0.0, sw - cw))
+    y0 = clamp(cy - ch / 2, 0.0, max(0.0, sh - ch))
+    return im.resize((w, h), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch))
 
 
-def foto_bingkai(im, W, H, zoom=1.0, u=1.0, sorot=None, prog=0.0):
-    """Tampilkan foto vertikal/kotak/potret di atas latar blur estetik agar wajah tidak terpotong."""
+def buat_blur_bg(im, W, H, u=1.0):
+    """Hitung latar blur 1x saja di awal adegan (render 4x lebih cepat di 1 core CPU)."""
     bg = foto_crop_zoom(im, W, H, zoom=1.12).filter(ImageFilter.GaussianBlur(max(12, int(22 * u))))
-    bg = Image.blend(bg, Image.new("RGB", (W, H), (8, 12, 24)), 0.48).convert("RGBA")
+    return Image.blend(bg, Image.new("RGB", (W, H), (8, 12, 24)), 0.50)
 
-    max_fw = int(W * 0.72)
-    max_fh = int(H * 0.68)
+
+def foto_bingkai(im, W, H, bg_blur=None, safe_y=(60, 620), zoom=1.0, u=1.0, sorot=None, prog=0.0, utuh=False):
+    """Bingkai foto potret/screenshot di area aman tanpa memotong atas/bawah & tanpa menabrak headline."""
+    bg = (bg_blur if bg_blur is not None else buat_blur_bg(im, W, H, u)).copy().convert("RGBA")
+    y0, y1 = safe_y
+    avail_h = max(120, int((y1 - y0) * 0.94))
+    max_fw = int(W * (0.78 if utuh else 0.72))
     sw, sh = im.size
-    sc = min(max_fw / max(1, sw), max_fh / max(1, sh))
+    sc = min(max_fw / max(1, sw), avail_h / max(1, sh))
     fw, fh = max(40, int(sw * sc)), max(40, int(sh * sc))
-    fg = foto_crop_zoom(im, fw, fh, zoom=zoom).convert("RGBA")
+
+    if utuh:
+        fg = im.resize((fw, fh), Image.LANCZOS).convert("RGBA")
+    else:
+        fg = im.resize((fw, fh), Image.BILINEAR, box=(
+            sw * (1 - 1 / zoom) / 2,
+            sh * (1 - 1 / zoom) / 2,
+            sw * (1 + 1 / zoom) / 2,
+            sh * (1 + 1 / zoom) / 2,
+        )).convert("RGBA")
 
     if isinstance(sorot, dict) and prog >= 0.15:
         sx = int(sorot.get("x", 0.5) * fw)
@@ -1006,11 +1006,12 @@ def foto_bingkai(im, W, H, zoom=1.0, u=1.0, sorot=None, prog=0.0):
         sr = int(sorot.get("r", 0.18) * min(fw, fh))
         gambar_sorot(fg, sx, sy, sr, u)
 
-    pad = max(4, int(5 * u))
-    frame = Image.new("RGBA", (fw + pad * 2, fh + pad * 2), (245, 248, 255, 255))
+    pad = max(3, int(4 * u))
+    frame = Image.new("RGBA", (fw + pad * 2, fh + pad * 2), (244, 247, 255, 255))
     frame.alpha_composite(fg, (pad, pad))
-    sh_frame = bayangan(frame, blur=16, off=(0, 8), alpha=130)
-    bg.alpha_composite(sh_frame, ((W - sh_frame.width) // 2, int(H * 0.44 - sh_frame.height / 2)))
+    sh_frame = bayangan(frame, blur=14, off=(0, 6), alpha=125)
+    cy = (y0 + y1) / 2
+    bg.alpha_composite(sh_frame, ((W - sh_frame.width) // 2, int(cy - sh_frame.height / 2)))
     return bg.convert("RGB")
 
 
