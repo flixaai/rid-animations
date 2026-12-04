@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-render.py - render video bisu (chunk kecil + resume otomatis) atau stills QC.
+render.py - render video bisu (chunk per 10 dtk + resume otomatis + lipsync) atau stills QC.
 """
 import os, sys, json, math, time, glob, hashlib, subprocess, argparse
 from multiprocessing import Pool
@@ -27,6 +27,7 @@ def muat(projdir):
 class Film:
     def __init__(self, projdir, still_mode=False):
         self.proj, self.W, self.H, self.fps, self.vo, self.ts, self.total = muat(projdir)
+        self.lv = timing.levels(self.vo, self.fps, self.total) if (self.vo and not still_mode) else None
         gcfg = {
             "channel": self.proj.get("channel", "BLACKER JEMBER"),
             "ticker": self.proj.get("ticker"),
@@ -34,7 +35,11 @@ class Film:
             "sumber": self.proj.get("sumber"),
         }
         self.scenes = [
-            Scene(dict(sc), self.W, self.H, a, b, self.fps, projdir=projdir, global_cfg=gcfg, still_mode=still_mode)
+            Scene(
+                dict(sc), self.W, self.H, a, b, self.fps,
+                projdir=projdir, global_cfg=gcfg, still_mode=still_mode,
+                levels=self.lv, sim_talk=(self.vo is None)
+            )
             for sc, (a, b) in zip(self.proj["adegan"], self.ts)
         ]
         self.N = int(math.ceil(self.total * self.fps))
@@ -178,7 +183,7 @@ def main():
             f.write(sig)
 
     n_workers = max(1, a.jobs)
-    chunk_frames = max(150, F.fps * 10)  # potongan per ~10 detik agar resume aman di 1-core CPU
+    chunk_frames = max(150, F.fps * 10)
     jobs = [
         (i, min(F.N, i + chunk_frames), os.path.join(wd, f"c{idx:03d}.mp4"))
         for idx, i in enumerate(range(0, F.N, chunk_frames))
