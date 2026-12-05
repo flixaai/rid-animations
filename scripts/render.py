@@ -1,12 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-render.py - render video bisu (chunk 10 dtk + resume + lipsync + jeda_vo + checkpoint.zip).
-
-Pakai:
-  python3 render.py <folder_proyek>
-  python3 render.py <folder_proyek> --stills auto
-  python3 render.py <folder_proyek> --max-chunks 6 --pack-checkpoint auto
-  python3 render.py <folder_proyek> --pack-checkpoint auto
+render.py - render video bisu (chunk 10 dtk + resume + lipsync + transisi TV + checkpoint.zip).
 """
 import os, sys, json, math, time, glob, hashlib, zipfile, shutil, subprocess, argparse
 from multiprocessing import Pool
@@ -38,7 +32,7 @@ class Film:
         self.lv = timing.levels(self.vo, self.fps, self.total, plan=self.plan) if (self.vo and not still_mode) else None
         judul = self.proj.get("judul", "berita")
         gcfg = {
-            "channel": self.proj.get("channel", "BLACKER"),
+            "channel": self.proj.get("channel", "BLACKER JEMBER"),
             "ticker": self.proj.get("ticker"),
             "badge": self.proj.get("badge", "TERKINI"),
             "hijab_resolved": R.pilih_palet_hijab(judul, self.proj.get("hijab", "auto")),
@@ -65,7 +59,15 @@ class Film:
         if i > 0 and T - sc.start < TR:
             pv = self.scenes[i - 1]
             a = (T - sc.start) / TR
-            img = Image.blend(pv.frame(T - pv.start, f), img, a * a * (3 - 2 * a))
+            s_a = a * a * (3 - 2 * a)
+            prev_img = pv.frame(T - pv.start, f)
+            if i % 3 == 1:
+                dx = int((1.0 - R.ease_out(a)) * self.W * 0.22)
+                out = prev_img.copy()
+                out.paste(img, (dx, 0))
+                img = Image.blend(prev_img, out, s_a)
+            else:
+                img = Image.blend(prev_img, img, s_a)
         return img
 
 
