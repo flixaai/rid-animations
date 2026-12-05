@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-rid2d.py - engine grafis berita TV, presenter hijab, logo kilau, foto mulus anti-lag, & ikon.
+rid2d.py - engine grafis berita TV BLACKER JEMBER, presenter hijab, logo kilau, foto mulus, & 46 ikon.
 """
 import math, os, glob, functools, subprocess, hashlib
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops, ImageOps
@@ -401,7 +401,7 @@ def karakter(kind, h, expr="serius", mouth=None, blink=False, pose="siaran", fli
     return out.transpose(Image.FLIP_LEFT_RIGHT) if flip else out
 
 
-# ================================================================ IKON (200x200 unit)
+# ================================================================ IKON (46 IKON BERITA & UMUM)
 def _arrow(p, x0, y0, x1, y1, w, col):
     ang = math.atan2(y1 - y0, x1 - x0)
     hx, hy = math.cos(ang), math.sin(ang)
@@ -679,6 +679,80 @@ def ic_megafon(p):
     p.rr(48, 116, 74, 174, 8, (60, 68, 86))
 
 
+# ---- 10 IKON TAMBAHAN BERITA/HUKUM/TEKNOLOGI ----
+def ic_dokumen(p):
+    p.rr(36, 20, 164, 180, 12, WHITE)
+    p.rr(56, 46, 112, 62, 4, RED, ow=0)
+    for y in (84, 108, 132, 156):
+        p.stroke([(56, y), (144, y)], 8, (110, 124, 156))
+
+
+def ic_timbangan(p):
+    p.stroke([(100, 34), (100, 170)], 10, GOLD)
+    p.rr(58, 164, 142, 182, 6, GOLD_SH)
+    p.stroke([(36, 58), (164, 58)], 9, GOLD)
+    p.arc(20, 86, 68, 132, 0, 180, 7, GOLD_SH)
+    p.arc(132, 86, 180, 132, 0, 180, 7, GOLD_SH)
+    p.stroke([(44, 58), (24, 108)], 4, OUT)
+    p.stroke([(44, 58), (64, 108)], 4, OUT)
+    p.stroke([(156, 58), (136, 108)], 4, OUT)
+    p.stroke([(156, 58), (176, 108)], 4, OUT)
+
+
+def ic_polisi(p):
+    p.poly([(100, 20), (168, 46), (156, 132), (100, 182), (44, 132), (32, 46)], (34, 62, 134))
+    p.poly([(100, 44), (142, 62), (134, 120), (100, 152), (66, 120), (58, 62)], GOLD, ow=4)
+    p.ell(84, 80, 116, 112, RED, ow=3)
+
+
+def ic_komputer(p):
+    p.rr(20, 28, 180, 140, 14, (44, 54, 78))
+    p.rr(34, 42, 166, 122, 6, (130, 194, 248), ow=0)
+    p.rr(86, 140, 114, 166, 4, (80, 92, 116))
+    p.rr(56, 164, 144, 180, 6, (60, 70, 92))
+
+
+def ic_mobil(p):
+    p.poly([(46, 94), (66, 52), (136, 52), (156, 94)], (80, 150, 236))
+    p.rr(20, 92, 180, 148, 18, (54, 118, 214))
+    p.ell(40, 132, 74, 166, OUT)
+    p.ell(126, 132, 160, 166, OUT)
+    p.ell(50, 142, 64, 156, WHITE, ow=0)
+    p.ell(136, 142, 150, 156, WHITE, ow=0)
+
+
+def ic_pesawat(p):
+    p.poly([(22, 112), (176, 56), (144, 108), (178, 148), (112, 134), (72, 174), (76, 130)], (110, 180, 248))
+
+
+def ic_api(p):
+    p.poly(bez((100, 180), (26, 168), (28, 90), (86, 36), 14)
+           + bez((86, 36), (92, 74), (112, 68), (124, 26), 10)
+           + bez((124, 26), (176, 86), (174, 168), (100, 180), 14), ORANGE)
+    p.poly(bez((100, 176), (64, 166), (64, 116), (100, 82), 10)
+           + bez((100, 82), (136, 116), (136, 166), (100, 176), 10), YELLOW, ow=0)
+
+
+def ic_uang_kertas(p):
+    p.rr(20, 56, 180, 144, 14, (78, 174, 106))
+    p.rr(34, 70, 166, 130, 8, (130, 212, 150), ow=3)
+    p.ell(76, 78, 124, 122, (78, 174, 106), ow=3)
+
+
+def ic_dpr(p):
+    p.arc(46, 34, 154, 130, 180, 360, 14, GREEN_L)
+    p.rr(24, 96, 176, 174, 10, (226, 232, 244))
+    for x in (48, 82, 118, 152):
+        p.rr(x - 6, 108, x + 6, 162, 2, (130, 148, 182), ow=0)
+
+
+def ic_sinyal(p):
+    p.ell(84, 136, 116, 168, RED)
+    p.arc(54, 94, 146, 186, 215, 325, 10, YELLOW)
+    p.arc(30, 62, 170, 202, 215, 325, 10, WHITE)
+    p.arc(10, 30, 190, 210, 215, 325, 10, (110, 184, 248))
+
+
 IKON = {
     "koin": ic_koin, "celengan": ic_celengan, "tanaman": ic_tanaman, "troli": ic_troli,
     "kardus_turun": ic_kardus_turun, "uang_naik": ic_uang_naik, "roti": ic_roti, "bbm": ic_bbm,
@@ -688,6 +762,9 @@ IKON = {
     "orang": ic_orang, "hati": ic_hati, "kalender": ic_kalender, "toko": ic_toko, "target": ic_target,
     "mikrofon": ic_mikrofon, "koran": ic_koran, "dunia": ic_dunia, "gedung": ic_gedung,
     "palu_hukum": ic_palu_hukum, "lokasi": ic_lokasi, "kamera": ic_kamera, "megafon": ic_megafon,
+    "dokumen": ic_dokumen, "timbangan": ic_timbangan, "polisi": ic_polisi, "komputer": ic_komputer,
+    "mobil": ic_mobil, "pesawat": ic_pesawat, "api": ic_api, "uang_kertas": ic_uang_kertas,
+    "dpr": ic_dpr, "sinyal": ic_sinyal,
 }
 
 
@@ -873,7 +950,7 @@ def logo_channel(text, size, shimmer_step=-1):
         w = max(24, int(base.width * h / max(1, base.height)))
         base = base.resize((w, h), Image.LANCZOS)
     else:
-        base = teks(text.upper(), int(size * 1.15), 1200, color=(248, 250, 255), accent=NEWS_RED,
+        base = teks(text.upper(), int(size * 1.05), 1400, color=(248, 250, 255), accent=NEWS_RED,
                     weight="black", stroke=max(2, int(size * 0.07)), stroke_col=(0, 0, 0))
     if shimmer_step >= 0:
         phase = shimmer_step / 14.0
@@ -957,7 +1034,6 @@ def muat_foto(path):
 
 
 def foto_crop_zoom(im, w, h, zoom=1.0, pan=(0.0, 0.0)):
-    """Sub-pixel float box resize -> zoom Ken Burns halus 30fps tanpa lag/jitter."""
     sw, sh = im.size
     target_ar = w / max(1, h)
     src_ar = sw / max(1, sh)
@@ -975,13 +1051,11 @@ def foto_crop_zoom(im, w, h, zoom=1.0, pan=(0.0, 0.0)):
 
 
 def buat_blur_bg(im, W, H, u=1.0):
-    """Hitung latar blur 1x saja di awal adegan (render 4x lebih cepat di 1 core CPU)."""
     bg = foto_crop_zoom(im, W, H, zoom=1.12).filter(ImageFilter.GaussianBlur(max(12, int(22 * u))))
     return Image.blend(bg, Image.new("RGB", (W, H), (8, 12, 24)), 0.50)
 
 
 def foto_bingkai(im, W, H, bg_blur=None, safe_y=(60, 620), zoom=1.0, u=1.0, sorot=None, prog=0.0, utuh=False):
-    """Bingkai foto potret/screenshot di area aman tanpa memotong atas/bawah & tanpa menabrak headline."""
     bg = (bg_blur if bg_blur is not None else buat_blur_bg(im, W, H, u)).copy().convert("RGBA")
     y0, y1 = safe_y
     avail_h = max(120, int((y1 - y0) * 0.94))
