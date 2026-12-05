@@ -10,7 +10,7 @@ ap.add_argument("--vo")
 ap.add_argument("--naskah")
 ap.add_argument("--rasio", default="16:9")
 ap.add_argument("--judul", default="Berita Terkini")
-ap.add_argument("--channel", default="BLACKER")
+ap.add_argument("--channel", default="BLACKER JEMBER")
 ap.add_argument("--fps", type=int, default=30)
 a = ap.parse_args()
 
