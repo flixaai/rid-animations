@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-audio.py - musik berita + SFX + jeda VO saat klip video diputar + ducking + verifikasi.
+audio.py - musik berita + SFX newsroom yang hidup + jeda_vo + ducking + verifikasi.
 """
 import os, sys, json, re, argparse, subprocess, wave
 import numpy as np
@@ -103,24 +103,25 @@ def musik_ceria(total, bpm=100, seed=1):
 
 def sfx(kind):
     if kind == "pop":
-        n = int(0.07 * SR)
+        n = int(0.065 * SR)
         t = np.arange(n) / SR
-        return np.sin(2 * np.pi * 420 * t) * _env(n, 0.002, 0.022) * 0.45
+        f = 520 + 480 * (t / max(1e-4, t[-1]))
+        return np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.002, 0.020) * 0.42
     if kind == "ding":
-        n = int(0.45 * SR)
+        n = int(0.42 * SR)
         t = np.arange(n) / SR
-        return (np.sin(2 * np.pi * 880 * t) + 0.45 * np.sin(2 * np.pi * 1320 * t)) * _env(n, 0.003, 0.14) * 0.35
+        return (np.sin(2 * np.pi * 784 * t) + 0.5 * np.sin(2 * np.pi * 1175 * t)) * _env(n, 0.003, 0.13) * 0.36
     if kind == "naik":
-        n = int(0.32 * SR)
+        n = int(0.36 * SR)
         t = np.arange(n) / SR
-        f = 320 + 520 * (t / max(1e-4, t[-1])) ** 1.5
-        return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / max(1e-4, t[-1])) * 0.35
+        f = 300 + 580 * (t / max(1e-4, t[-1])) ** 1.4
+        return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / max(1e-4, t[-1])) * 0.40
     if kind == "whoosh":
-        n = int(0.28 * SR)
+        n = int(0.26 * SR)
         rng = np.random.default_rng(3)
         x = rng.standard_normal(n)
-        x = np.convolve(x, np.ones(22) / 22, "same")
-        return x * np.sin(np.pi * np.arange(n) / n) ** 2 * 1.1
+        x = np.convolve(x, np.ones(20) / 20, "same")
+        return x * np.sin(np.pi * np.arange(n) / n) ** 2 * 1.15
     return np.zeros(1)
 
 
@@ -146,7 +147,6 @@ def _fade_edges(seg, ms=18):
 
 
 def _build_speech_track(total, vo, plan):
-    """Rakit track ucapan (VO terjeda rapi + suara asli klip video yang disetarakan volumenya)."""
     n_tot = int(np.ceil(total * SR))
     buf = np.zeros((n_tot, 2), np.float32)
     vo_rms = 0.08
@@ -224,7 +224,7 @@ def main():
     has_speech = bool(vo or plan.get("clip_segs"))
 
     mus = a.musik or proj.get("musik", "auto")
-    vm = a.vol_musik if a.vol_musik is not None else float(proj.get("vol_musik", 0.16 if has_speech else 0.35))
+    vm = a.vol_musik if a.vol_musik is not None else float(proj.get("vol_musik", 0.17 if has_speech else 0.35))
 
     mpath = None
     if mus and mus != "none":
@@ -254,7 +254,7 @@ def main():
             s = sfx(k)
             i = int(t * SR)
             track[i:i + len(s)] += s[:max(0, len(track) - i)]
-    tulis_wav(spath, track[:int(total * SR)] * 0.45)
+    tulis_wav(spath, track[:int(total * SR)] * 0.52)
 
     vopath = None
     if has_speech:
@@ -279,7 +279,7 @@ def main():
         mixes.append("[mus]")
         idx += 1
     ins += ["-i", spath]
-    fl.append(f"[{idx}:a]volume=0.5[sx]")
+    fl.append(f"[{idx}:a]volume=0.58[sx]")
     mixes.append("[sx]")
     if vopath:
         mixes = ["[vo]"] + mixes
