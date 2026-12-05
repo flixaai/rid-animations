@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-scenes.py - template adegan Berita TV + Presenter Hijab + Foto Utuh/Mulus + Video Vertikal Bingkai.
+scenes.py - adegan Berita TV BLACKER JEMBER:
+- Logo BLACKER JEMBER transparan berkilau
+- Animasi teks bertahap + equalizer suara aktif (anti bosan saat tanpa foto)
+- Bebas bug "Poin berita" & bebas kotak kosong 4 detik
+- Foto utuh / bingkai blur + klip video penuh tidak terpotong dengan jeda_vo
 """
 import json, math, os, re, subprocess
 from PIL import Image, ImageDraw
 import rid2d as R
 
-TR = 0.28
+TR = 0.25
 
 
 class El:
@@ -35,9 +39,32 @@ def _probe_wh(path):
         return 1920, 1080
 
 
-class VideoReader:
-    """Decoder klip video; otomatis bingkai blur 16:9 jika videonya vertikal/persegi."""
+def _pecah_kalimat(txt, max_parts=3):
+    """Pecah teks panjang menjadi 2-3 bagian bertahap agar layar dinamis mengikuti VO."""
+    txt = txt.strip()
+    if len(txt) < 55:
+        return [txt]
+    raw = [p.strip() for p in re.split(r"(?<=[,;:.!?])\s+", txt) if p.strip()]
+    if len(raw) <= 1:
+        words = txt.split()
+        mid = len(words) // 2
+        return [" ".join(words[:mid]), " ".join(words[mid:])]
+    # Gabungkan bila terlalu banyak potongan pendek
+    out = []
+    for p in raw:
+        if out and len(out[-1]) + len(p) < 62 and len(out) >= max_parts:
+            out[-1] += " " + p
+        elif out and len(out[-1]) < 28:
+            out[-1] += " " + p
+        else:
+            out.append(p)
+    while len(out) > max_parts:
+        out[-2] += " " + out[-1]
+        out.pop()
+    return out
 
+
+class VideoReader:
     def __init__(self, path, W, H, fps, gaya="auto", cy_ratio=0.44):
         self.path, self.W, self.H, self.fps = path, int(W), int(H), int(fps)
         self.proc = None
@@ -139,9 +166,10 @@ class Scene:
         self.photo_bg = None
         self.video = None
         self._last_cue = 0.0
+        self._eq_box = None
 
         self.ticker_txt = spec.get("ticker", self.g.get("ticker"))
-        self.channel_txt = spec.get("channel", self.g.get("channel", "BLACKER"))
+        self.channel_txt = spec.get("channel", self.g.get("channel", "BLACKER JEMBER"))
         self.badge_txt = spec.get("badge", self.g.get("badge", "TERKINI"))
         self.headline_txt = spec.get("headline")
         self.headline_sub = spec.get("sub_headline")
@@ -165,7 +193,6 @@ class Scene:
             if self.headline_txt else None
         )
 
-        # Jika ada foto atau video, JANGAN timpa dengan kartu teks di tengah layar
         if self.photo or self.video:
             self._build_media_scene()
         else:
@@ -226,11 +253,10 @@ class Scene:
         return True, side
 
     def _build_media_scene(self):
-        # Saat jeda_vo (klip bicara langsung), presenter tidak perlu muncul agar fokus ke video asli
         default_pip = not bool(self.s.get("jeda_vo"))
         self._pasang_anchor(default_on=default_pip, default_expr="serius", pip=True)
 
-    def cue(self, i, n, key=None, lo=0.35, hi=0.72):
+    def cue(self, i, n, key=None, lo=0.28, hi=0.72):
         nar = re.sub(r"\*\*", "", (self.s.get("narasi") or "")).lower()
         span = max(0.6, self.dur - 0.35)
         t0 = None
@@ -239,10 +265,12 @@ class Scene:
             for w in words:
                 m = re.search(r"\b" + re.escape(w) + r"\b", nar)
                 if m:
-                    t0 = m.start() / max(1, len(nar)) * span - 0.12
+                    t0 = m.start() / max(1, len(nar)) * span - 0.10
                     break
         if t0 is None:
             t0 = lo + (span * hi - lo) * (i / max(1, n - 1) if n > 1 else 0)
+        if i == 0:
+            t0 = min(t0, 0.48)
         t0 = max(lo if i == 0 else self._last_cue + 0.18, min(t0, self.dur - 0.45))
         self._last_cue = t0
         return t0
@@ -265,28 +293,28 @@ class Scene:
               if self.s.get("subjudul") else None)
 
         if self.land:
-            self.els.append(El(ic, x1 - ic.width * 0.52, cy, 0.25, "pop", 0.45, loop="goyang", z=1))
+            self.els.append(El(ic, x1 - ic.width * 0.52, cy, 0.22, "pop", 0.45, loop="goyang", z=1))
             tot_h = (pil.height + 16 * u if pil else 0) + jt.height + (16 * u + st.height if st else 0)
             y = cy - tot_h / 2
             if pil:
-                self.els.append(El(pil, x0 + pil.width / 2, y + pil.height / 2, 0.15, "kiri", 0.35, z=2))
+                self.els.append(El(pil, x0 + pil.width / 2, y + pil.height / 2, 0.12, "kiri", 0.35, z=2))
                 y += pil.height + 16 * u
-            self.els.append(El(jt, x0 + jt.width / 2, y + jt.height / 2, 0.28, "naik", 0.45, z=2))
+            self.els.append(El(jt, x0 + jt.width / 2, y + jt.height / 2, 0.25, "naik", 0.45, z=2))
             if st:
                 y += jt.height + 16 * u
-                self.els.append(El(st, x0 + st.width / 2, y + st.height / 2, 0.45, "fade", 0.4, sfx=None, z=2))
+                self.els.append(El(st, x0 + st.width / 2, y + st.height / 2, 0.42, "fade", 0.4, sfx=None, z=2))
         else:
             tot_h = ic.height + 16 * u + (pil.height + 12 * u if pil else 0) + jt.height + (12 * u + st.height if st else 0)
             y = max(y0, cy - tot_h / 2)
-            self.els.append(El(ic, cx, y + ic.height / 2, 0.25, "pop", 0.45, loop="goyang", z=1))
+            self.els.append(El(ic, cx, y + ic.height / 2, 0.22, "pop", 0.45, loop="goyang", z=1))
             y += ic.height + 16 * u
             if pil:
-                self.els.append(El(pil, cx, y + pil.height / 2, 0.15, "kiri", 0.35, z=2))
+                self.els.append(El(pil, cx, y + pil.height / 2, 0.12, "kiri", 0.35, z=2))
                 y += pil.height + 12 * u
-            self.els.append(El(jt, cx, y + jt.height / 2, 0.28, "naik", 0.45, z=2))
+            self.els.append(El(jt, cx, y + jt.height / 2, 0.25, "naik", 0.45, z=2))
             if st:
                 y += jt.height + 12 * u
-                self.els.append(El(st, cx, y + st.height / 2, 0.45, "fade", 0.4, sfx=None, z=2))
+                self.els.append(El(st, cx, y + st.height / 2, 0.42, "fade", 0.4, sfx=None, z=2))
 
     def b_berita(self):
         self._bg()
@@ -304,28 +332,47 @@ class Scene:
             ic = R.lingkaran_ikon(ic_name, ic_sz, bg=(255, 214, 38))
 
         txt = self.s.get("teks") or self.s.get("narasi") or ""
+        parts = _pecah_kalimat(txt, max_parts=3) if self.dur >= 3.2 else [txt]
         tw = int(cw - ic_sz - 120 * u) if self.land else int(cw - 70 * u)
-        fs = int((40 if len(txt) < 110 else 34) * u)
-        t = R.teks(txt, fs, tw, color=R.WHITE, accent=R.NEWS_YELLOW,
-                   align="left" if self.land else "center", weight="bold", spacing=1.18)
-
-        need_h = (max(ic.height, t.height) + 95 * u) if self.land else (ic.height + t.height + 110 * u)
+        fs = int((38 if len(txt) < 115 else 33) * u)
+        t_imgs = [
+            R.teks(p, fs, tw, color=R.WHITE, accent=R.NEWS_YELLOW,
+                   align="left" if self.land else "center", weight="bold", spacing=1.16)
+            for p in parts
+        ]
+        gap = int(12 * u)
+        tot_th = sum(ti.height for ti in t_imgs) + gap * max(0, len(t_imgs) - 1)
+        need_h = (max(ic.height, tot_th) + 100 * u) if self.land else (ic.height + tot_th + 110 * u)
         ch = int(min(y1 - y0, max(need_h, 300 * u)))
+
         card = R.kartu(cw, ch, r=int(24 * u), fill=R.NEWS_CARD, border=(68, 98, 168), alpha=238)
-        self.els.append(El(card, cx, cy, 0.08, "pop", 0.4, sfx="whoosh", z=1))
+        self.els.append(El(card, cx, cy, 0.06, "pop", 0.38, sfx="whoosh", z=1))
+        self._eq_box = (x0 + 34 * u, cy + ch / 2 - 36 * u)
 
         judul = self.s.get("judul")
         if judul:
             pil = R.pil_judul(judul.upper(), int(34 * u), fill=R.NEWS_RED, max_w=int(cw * 0.85))
-            self.els.append(El(pil, x0 + pil.width / 2 + 24 * u, cy - ch / 2, 0.18, "kiri", 0.35, z=3))
+            self.els.append(El(pil, x0 + pil.width / 2 + 24 * u, cy - ch / 2, 0.16, "kiri", 0.35, z=3))
 
+        step = max(0.7, (self.dur - 1.0) / max(1, len(t_imgs)))
         if self.land:
             ix = x0 + ic_sz * 0.56 + 32 * u
-            self.els.append(El(ic, ix, cy + 10 * u, 0.25, "pop", 0.4, loop="goyang", z=2))
-            self.els.append(El(t, x0 + ic_sz + 80 * u + t.width / 2, cy + 10 * u, 0.35, "naik", 0.4, sfx=None, z=2))
+            self.els.append(El(ic, ix, cy + 6 * u, 0.22, "pop", 0.38, loop="goyang", z=2))
+            yy = cy + 6 * u - tot_th / 2
+            tx_x = x0 + ic_sz + 78 * u
+            for idx, ti in enumerate(t_imgs):
+                t0 = 0.28 + idx * step
+                self.els.append(El(ti, tx_x + ti.width / 2, yy + ti.height / 2, t0, "naik", 0.36,
+                                   sfx="ding" if idx > 0 else None, z=2))
+                yy += ti.height + gap
         else:
-            self.els.append(El(ic, cx, cy - ch * 0.20, 0.25, "pop", 0.4, loop="goyang", z=2))
-            self.els.append(El(t, cx, cy + ch * 0.20, 0.35, "naik", 0.4, sfx=None, z=2))
+            self.els.append(El(ic, cx, cy - ch * 0.24, 0.22, "pop", 0.38, loop="goyang", z=2))
+            yy = cy + 10 * u
+            for idx, ti in enumerate(t_imgs):
+                t0 = 0.28 + idx * step
+                self.els.append(El(ti, cx, yy + ti.height / 2, t0, "naik", 0.36,
+                                   sfx="ding" if idx > 0 else None, z=2))
+                yy += ti.height + gap
 
     def b_angka(self):
         self._bg("hukum")
@@ -336,10 +383,11 @@ class Scene:
         cw, ch = int((x1 - x0) * 0.96), int((y1 - y0) * 0.88)
         card = R.kartu(cw, ch, r=int(28 * u), fill=(26, 16, 26), border=(180, 44, 52), alpha=240)
         self.els.append(El(card, cx, cy, 0.05, "pop", 0.38, z=1))
+        self._eq_box = (cx - cw / 2 + 34 * u, cy + ch / 2 - 36 * u)
 
         if self.s.get("judul"):
             pil = R.pil_judul(self.s["judul"].upper(), int(36 * u), fill=R.NEWS_RED)
-            self.els.append(El(pil, cx, cy - ch / 2, 0.15, "pop", 0.35, z=3))
+            self.els.append(El(pil, cx, cy - ch / 2, 0.14, "pop", 0.35, z=3))
 
         big = R.teks(str(self.s.get("angka", "0")), int((155 if self.land else 125) * u), int(cw - 70 * u),
                      color=R.NEWS_YELLOW, align="center", weight="black")
@@ -347,11 +395,11 @@ class Scene:
                      color=R.WHITE, accent=R.NEWS_YELLOW, align="center", weight="bold")
         tot_h = big.height + 10 * u + lab.height
         by = cy - tot_h / 2 + 10 * u
-        self.els.append(El(big, cx, by + big.height / 2, 0.28, "pop", 0.45, sfx="naik", z=2))
-        self.els.append(El(lab, cx, by + big.height + 10 * u + lab.height / 2, 0.55, "naik", 0.35, sfx=None, z=2))
+        self.els.append(El(big, cx, by + big.height / 2, 0.25, "pop", 0.45, sfx="naik", z=2))
+        self.els.append(El(lab, cx, by + big.height + 10 * u + lab.height / 2, 0.50, "naik", 0.35, sfx=None, z=2))
         if self.s.get("ikon"):
             ic = R.ikon_atau_file(self.s["ikon"], int(115 * u), self.projdir)
-            self.els.append(El(ic, cx + cw / 2 - 75 * u, cy - ch / 2 + 75 * u, 0.65, "pop", 0.38, loop="goyang", z=3))
+            self.els.append(El(ic, cx + cw / 2 - 75 * u, cy - ch / 2 + 75 * u, 0.58, "pop", 0.38, loop="goyang", z=3))
 
     def b_daftar(self):
         self._bg()
@@ -359,21 +407,31 @@ class Scene:
         has_a, side = self._pasang_anchor(default_on=True, default_expr="serius", default_pose="tunjuk_atas")
         x0, y0, x1, y1 = self.safe_box(has_a, side)
         cx = (x0 + x1) / 2
-        items = self.s.get("item", [])[:4] or ["Poin berita"]
+
+        items = self.s.get("item") or self.s.get("items") or []
+        if not items:
+            # Anti placeholder "Poin berita" — otomatis pecah teks narasi bila item kosong
+            nar = (self.s.get("teks") or self.s.get("narasi") or "").strip()
+            parts = [p.strip(" ,.") for p in re.split(r"[.;,]|\bdan\b|\bserta\b", nar) if len(p.strip()) > 8]
+            items = [{"ikon": self.s.get("ikon", "koran"), "teks": p[:72]} for p in parts[:3]]
+            if not items:
+                items = [{"ikon": self.s.get("ikon", "koran"), "teks": self.s.get("judul") or "Fakta Berita"}]
+        items = items[:4]
         n = len(items)
+
         pil = R.pil_judul((self.s.get("judul") or "POIN PENTING").upper(), int(40 * u), fill=R.NEWS_RED, max_w=int(x1 - x0))
-        self.els.append(El(pil, x0 + pil.width / 2, y0 + pil.height / 2, 0.12, "kiri", 0.35, z=3))
+        self.els.append(El(pil, x0 + pil.width / 2, y0 + pil.height / 2, 0.10, "kiri", 0.32, z=3))
 
         top = y0 + pil.height + 14 * u
         rh = min(172 * u, (y1 - top) / max(1, n))
         rw = int(x1 - x0)
         for i, it in enumerate(items):
             if isinstance(it, str):
-                ic_name, txt = "centang", it
+                ic_name, txt = self.s.get("ikon", "centang"), it
             else:
                 ic_name, txt = it.get("ikon", "koran"), it.get("teks", "")
             ry = top + rh * (i + 0.5)
-            t0 = self.cue(i, n, txt, lo=0.45)
+            t0 = self.cue(i, n, txt, lo=0.25)
             row_h = max(60, int(rh - 14 * u))
             row = R.kartu(rw, row_h, r=int(20 * u), fill=R.NEWS_CARD, border=(56, 84, 148), shadow=False, alpha=238)
             ic_sz = int(min(row_h * 0.72, 96 * u))
@@ -384,7 +442,7 @@ class Scene:
             if t.height > row.height - int(12 * u):
                 t = R.teks(txt, int(fs * 0.76), int(rw - ic.width - 84 * u), color=R.WHITE, accent=R.NEWS_YELLOW, weight="bold", spacing=1.06)
             row.alpha_composite(t, (int(48 * u + ic.width), max(4, (row.height - t.height) // 2)))
-            self.els.append(El(R.bayangan(row, blur=8, off=(0, 4), alpha=60), cx, ry, t0, "kanan", 0.38, z=2))
+            self.els.append(El(R.bayangan(row, blur=8, off=(0, 4), alpha=60), cx, ry, t0, "kanan", 0.36, sfx="ding", z=2))
 
     def b_kutipan(self):
         self._bg("studio")
@@ -395,20 +453,36 @@ class Scene:
         cw = int(x1 - x0)
 
         txt = self.s.get("teks") or self.s.get("kutipan") or self.s.get("narasi") or ""
-        t = R.teks(txt, int((40 if len(txt) < 120 else 33) * u), int(cw - 130 * u),
-                   color=R.WHITE, accent=R.NEWS_YELLOW, align="center", weight="bold", spacing=1.18)
-        ch = int(min(y1 - y0, max(320 * u, t.height + 160 * u)))
+        parts = _pecah_kalimat(txt, max_parts=3) if self.dur >= 3.2 else [txt]
+        fs = int((39 if len(txt) < 120 else 32) * u)
+        t_imgs = [
+            R.teks(p, fs, int(cw - 130 * u), color=R.WHITE, accent=R.NEWS_YELLOW,
+                   align="center", weight="bold", spacing=1.16)
+            for p in parts
+        ]
+        gap = int(12 * u)
+        tot_th = sum(ti.height for ti in t_imgs) + gap * max(0, len(t_imgs) - 1)
+        ch = int(min(y1 - y0, max(320 * u, tot_th + 165 * u)))
+
         card = R.kartu(cw, ch, r=int(24 * u), fill=R.NEWS_CARD_ALT, border=(72, 108, 180), alpha=240)
-        self.els.append(El(card, cx, cy, 0.08, "pop", 0.38, z=1))
+        self.els.append(El(card, cx, cy, 0.06, "pop", 0.36, z=1))
+        self._eq_box = (x0 + 34 * u, cy + ch / 2 - 36 * u)
 
         qmark = R.teks("“", int(120 * u), 200, color=R.NEWS_YELLOW, weight="black")
-        self.els.append(El(qmark, x0 + 52 * u, cy - ch / 2 + 48 * u, 0.16, "pop", 0.3, sfx=None, z=3))
-        self.els.append(El(t, cx, cy - 12 * u, 0.25, "naik", 0.4, sfx=None, z=2))
+        self.els.append(El(qmark, x0 + 52 * u, cy - ch / 2 + 48 * u, 0.14, "pop", 0.3, sfx=None, z=3))
+
+        step = max(0.7, (self.dur - 1.0) / max(1, len(t_imgs)))
+        yy = cy - 10 * u - tot_th / 2
+        for idx, ti in enumerate(t_imgs):
+            t0 = 0.24 + idx * step
+            self.els.append(El(ti, cx, yy + ti.height / 2, t0, "naik", 0.36,
+                               sfx="ding" if idx > 0 else None, z=2))
+            yy += ti.height + gap
 
         if self.s.get("tokoh") or self.s.get("narasumber"):
             nm = self.s.get("narasumber") or self.s.get("tokoh")
             pil = R.pil_judul(f"— {nm}".upper(), int(30 * u), fill=R.NEWS_RED, max_w=int(cw * 0.85))
-            self.els.append(El(pil, cx, cy + ch / 2 - 8 * u, 0.5, "pop", 0.35, z=3))
+            self.els.append(El(pil, cx, cy + ch / 2 - 8 * u, 0.45, "pop", 0.35, z=3))
 
     def b_ikon_grid(self):
         self._bg()
@@ -416,7 +490,8 @@ class Scene:
         has_a, side = self._pasang_anchor(default_on=False, default_expr="serius", default_pose="tunjuk_samping")
         x0, y0, x1, y1 = self.safe_box(has_a, side)
         cx = (x0 + x1) / 2
-        items = self.s.get("item", [])[:4] or [{"ikon": "koran", "label": "Fakta"}]
+        items = self.s.get("item") or self.s.get("items") or [{"ikon": "koran", "label": self.s.get("judul") or "Sorotan"}]
+        items = items[:4]
         n = len(items)
         cols = n if (self.land or n <= 2) else 2
         rows = math.ceil(n / cols)
@@ -426,25 +501,25 @@ class Scene:
         card_h = int(min(y1 - y0, 105 * u + rows * ch + 25 * u))
         ytop = (y0 + y1) / 2 - card_h / 2 + 12 * u
         card = R.kartu(int(x1 - x0), card_h, r=int(26 * u), fill=R.NEWS_CARD, border=(68, 98, 168), alpha=238)
-        self.els.append(El(card, cx, ytop + card_h / 2, 0.06, "pop", 0.4, z=1))
+        self.els.append(El(card, cx, ytop + card_h / 2, 0.05, "pop", 0.36, z=1))
 
         pil = R.pil_judul((self.s.get("judul") or "RANGKUMAN").upper(), int(42 * u), fill=R.NEWS_RED, max_w=int(x1 - x0))
-        self.els.append(El(pil, cx, ytop, 0.16, "pop", 0.35, z=3))
+        self.els.append(El(pil, cx, ytop, 0.14, "pop", 0.34, z=3))
 
         for i, it in enumerate(items):
             r_, c_ = divmod(i, cols)
             in_row = min(cols, n - r_ * cols)
             ix = x0 + 30 * u + cw * (c_ + 0.5) + (cols - in_row) * cw / 2
             iy = ytop + 100 * u + ch * r_ + d / 2
-            t0 = self.cue(i, n, it.get("label"), lo=0.45)
+            t0 = self.cue(i, n, it.get("label"), lo=0.25)
             ic_nm = it.get("ikon", "bintang")
             if ic_nm.lower().endswith((".png", ".jpg")) or "/" in ic_nm:
                 ic_img = R.ikon_atau_file(ic_nm, d, self.projdir)
             else:
                 ic_img = R.lingkaran_ikon(ic_nm, d, bg=R.NEWS_YELLOW)
-            self.els.append(El(ic_img, ix, iy, t0, "pop", 0.4, loop="goyang", z=2))
+            self.els.append(El(ic_img, ix, iy, t0, "pop", 0.36, loop="goyang", sfx="ding", z=2))
             t = R.teks(it.get("label", ""), int(36 * u), int(cw - 24 * u), color=R.WHITE, accent=R.NEWS_YELLOW, align="center", weight="bold", spacing=1.1)
-            self.els.append(El(t, ix, iy + d / 2 + 16 * u + t.height / 2, t0 + 0.12, "naik", 0.32, sfx=None, z=2))
+            self.els.append(El(t, ix, iy + d / 2 + 16 * u + t.height / 2, t0 + 0.10, "naik", 0.30, sfx=None, z=2))
 
     def b_banding(self):
         self._bg()
@@ -453,7 +528,7 @@ class Scene:
         x0, y0, x1, y1 = self.safe_box(has_a, side)
         cx = (x0 + x1) / 2
         pil = R.pil_judul((self.s.get("judul") or "PERBANDINGAN").upper(), int(44 * u), fill=R.NEWS_RED, max_w=int(x1 - x0))
-        self.els.append(El(pil, cx, y0 + pil.height / 2, 0.12, "pop", 0.35, z=3))
+        self.els.append(El(pil, cx, y0 + pil.height / 2, 0.10, "pop", 0.34, z=3))
 
         top = y0 + pil.height + 16 * u
         sides = [self.s.get("kiri", {}), self.s.get("kanan", {})]
@@ -465,7 +540,7 @@ class Scene:
                 bx0, by0, bx1, by1 = x0 + i * (x1 - x0) / 2 + 12 * u, top, x0 + (i + 1) * (x1 - x0) / 2 - 12 * u, y1
             fill = [(58, 20, 30), (18, 46, 56)][i]
             border = [(210, 56, 64), (56, 168, 128)][i]
-            t0 = 0.32 if i == 0 else self.cue(1, 2, sd.get("judul"), lo=0.8)
+            t0 = 0.25 if i == 0 else self.cue(1, 2, sd.get("judul"), lo=0.75)
             bw = bx1 - bx0
             jt = R.teks(sd.get("judul", "").upper(), int(44 * u), int(bw - 40 * u),
                         color=[R.NEWS_YELLOW, (120, 236, 170)][i], align="center")
@@ -475,13 +550,13 @@ class Scene:
             by0 = (by0 + by1) / 2 - ch / 2
             bxc = (bx0 + bx1) / 2
             card = R.kartu(int(bw), int(ch), r=int(24 * u), fill=fill, border=border, alpha=238)
-            self.els.append(El(card, bxc, by0 + ch / 2, t0, "pop", 0.38, z=1))
+            self.els.append(El(card, bxc, by0 + ch / 2, t0, "pop", 0.36, sfx="ding", z=1))
             y = by0 + 34 * u
             self.els.append(El(jt, bxc, y + jt.height / 2, t0 + 0.08, "naik", 0.28, sfx=None, z=2))
             y += jt.height + 16 * u
-            self.els.append(El(R.ikon_atau_file(sd.get("ikon", "bintang"), isz, self.projdir), bxc, y + isz / 2, t0 + 0.15, "pop", 0.35, sfx=None, z=2))
+            self.els.append(El(R.ikon_atau_file(sd.get("ikon", "bintang"), isz, self.projdir), bxc, y + isz / 2, t0 + 0.14, "pop", 0.34, sfx=None, z=2))
             y += isz + 18 * u
-            self.els.append(El(tt, bxc, y + tt.height / 2, t0 + 0.22, "naik", 0.28, sfx=None, z=2))
+            self.els.append(El(tt, bxc, y + tt.height / 2, t0 + 0.20, "naik", 0.28, sfx=None, z=2))
 
     def b_penutup(self):
         self._bg("studio")
@@ -490,7 +565,7 @@ class Scene:
         x0, y0, x1, y1 = self.safe_box(has_a, side)
         cx = (x0 + x1) / 2
 
-        ch_pil = R.pil_judul(self.channel_txt.upper(), int(54 * u), fill=R.NEWS_RED, max_w=int(x1 - x0))
+        ch_pil = R.pil_judul(self.channel_txt.upper(), int(52 * u), fill=R.NEWS_RED, max_w=int(x1 - x0))
         txt = self.s.get("teks") or "Ikuti terus perkembangan berita terbaru.\nSubscribe dan nyalakan lonceng notifikasi!"
         t = R.teks(txt, int(38 * u), int((x1 - x0) * 0.90), color=R.WHITE, accent=R.NEWS_YELLOW,
                    align="center", weight="bold", spacing=1.18)
@@ -506,15 +581,15 @@ class Scene:
             tot_h = ch_pil.height + gap1 + t.height + gap2 + ic_sz
 
         y = max(y0, (y0 + y1 - tot_h) / 2)
-        self.els.append(El(ch_pil, cx, y + ch_pil.height / 2, 0.15, "pop", 0.45, z=3))
+        self.els.append(El(ch_pil, cx, y + ch_pil.height / 2, 0.12, "pop", 0.42, z=3))
         y += ch_pil.height + gap1
-        self.els.append(El(t, cx, y + t.height / 2, 0.35, "naik", 0.4, sfx=None, z=2))
+        self.els.append(El(t, cx, y + t.height / 2, 0.28, "naik", 0.38, sfx=None, z=2))
         y += t.height + gap2
         n = len(ikons)
         for i, nm in enumerate(ikons):
             ix = cx + (i - (n - 1) / 2) * 165 * u
             self.els.append(El(R.ikon_atau_file(nm, ic_sz, self.projdir), ix, y + ic_sz / 2,
-                               0.55 + i * 0.15, "pop", 0.35, loop="goyang", z=2))
+                               0.45 + i * 0.14, "pop", 0.34, loop="goyang", sfx="ding", z=2))
 
     def events(self):
         ev = [(self.start, "whoosh")]
@@ -523,18 +598,19 @@ class Scene:
                 ev.append((self.start + e.t0, e.sfx))
         return ev
 
-    def _mouth(self, gf, t):
+    def _mouth_lv(self, gf, t):
         if self.s.get("jeda_vo"):
-            return None
-        lv = 0
+            return 0
         if self.levels is not None and len(self.levels) > 0:
             i = min(len(self.levels) - 1, max(0, (gf // 2) * 2))
-            lv = int(self.levels[i])
-        elif self.sim_talk and t < self.dur - 0.35:
-            lv = [0, 2, 3, 1, 2, 0, 3, 1][(gf // 3) % 8]
-        if lv == 0:
-            return None
-        return ("buka", lv)
+            return int(self.levels[i])
+        if self.sim_talk and t < self.dur - 0.35:
+            return [0, 2, 3, 1, 2, 0, 3, 1][(gf // 3) % 8]
+        return 0
+
+    def _mouth(self, gf, t):
+        lv = self._mouth_lv(gf, t)
+        return ("buka", lv) if lv > 0 else None
 
     def frame(self, t, gf):
         u = self.u
@@ -577,6 +653,18 @@ class Scene:
         for e in self.els:
             if e.z <= 1:
                 self._draw_el(img, e, t)
+
+        # Equalizer suara berita aktif di sudut kartu (bikin layar tetap hidup mengikuti VO)
+        if self._eq_box is not None and not self.photo and not self.video and t >= 0.3:
+            ex, ey = self._eq_box
+            lv = self._mouth_lv(gf, t)
+            d = ImageDraw.Draw(img)
+            for b in range(10):
+                amp = (0.25 + 0.75 * abs(math.sin(gf * 0.35 + b * 0.8))) * (0.35 + 0.22 * lv)
+                bh = max(4 * u, 22 * u * amp)
+                bx = ex + b * 11 * u
+                col = R.NEWS_YELLOW if b % 3 == 0 else R.NEWS_RED if b % 2 == 0 else (110, 180, 255)
+                d.rounded_rectangle([bx, ey - bh, bx + 6 * u, ey], radius=max(1, int(2 * u)), fill=col)
 
         if self.anchor is not None and not self.anchor.pip:
             c = self.anchor
